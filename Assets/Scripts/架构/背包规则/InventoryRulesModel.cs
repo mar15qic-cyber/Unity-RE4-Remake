@@ -5,15 +5,15 @@ using System.Collections.Generic;
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Game.InventoryRules", "背包规则模型")]
 public sealed class InventoryRulesModel
 {
-    /// <summary>中文含义：公文包宽度。背包网格宽度，Initialize 从宿主传入配置写入。</summary>
+    /// <summary>背包网格宽度，Initialize 从宿主传入配置写入。</summary>
     private int caseWidth = 10;
-    /// <summary>中文含义：公文包高度。背包网格高度，Initialize 从宿主传入配置写入。</summary>
+    /// <summary>背包网格高度，Initialize 从宿主传入配置写入。</summary>
     private int caseHeight = 6;
-    /// <summary>中文含义：只读物品。实际实例列表的只读包装，供旧消费者实时查询。</summary>
+    /// <summary>实际实例列表的只读包装，供旧消费者实时查询。</summary>
     private readonly System.Collections.ObjectModel.ReadOnlyCollection<GridItem> readOnlyItem;
-    /// <summary>中文含义：表现请求。成功整理、合成或使用后同步请求表现反馈，宿主订阅处理音效等表现。</summary>
+    /// <summary>成功整理、合成或使用后同步请求表现反馈，宿主订阅处理音效等表现。</summary>
     public event System.Action PresentationRequest;
-    /// <summary>中文含义：诊断。配置缺失等诊断消息的同步事件，模型不直接调用场景日志服务。</summary>
+    /// <summary>配置缺失等诊断消息的同步事件，模型不直接调用场景日志服务。</summary>
     public event System.Action<string> Diagnostics;
     /// <summary>宿主创建模型时建立只读列表包装并初始化空定义目录，正式尺寸与目录由 Initialize 提供。</summary>
     public InventoryRulesModel()
@@ -23,9 +23,9 @@ public sealed class InventoryRulesModel
     }
 
     /// <summary>宿主准备本局时调用；提高运行版本，清空物品和获得记录，克隆定义目录并确保规划网格尺寸。</summary>
-    /// <param name="width">中文含义：宽度。本局公文包宽度。</param>
-    /// <param name="height">中文含义：高度。本局公文包高度。</param>
-    /// <param name="recipe">中文含义：配方。物品定义目录；为空则使用空数组，非空则克隆避免外部替换数组元素。</param>
+    /// <param name="width">本局公文包宽度。</param>
+    /// <param name="height">本局公文包高度。</param>
+    /// <param name="recipe">物品定义目录；为空则使用空数组，非空则克隆避免外部替换数组元素。</param>
     public void Initialize(int width, int height, ItemData[] recipe)
     {
         RunVersion++;
@@ -45,58 +45,58 @@ public sealed class InventoryRulesModel
         EnsureGrid();
     }
 
-    /// <summary>中文含义：物品列表。本模型唯一拥有的物品实例列表，所有增删和布局经模型入口提交。</summary>
+    /// <summary>本模型唯一拥有的物品实例列表，所有增删和布局经模型入口提交。</summary>
     private List<GridItem> items = new List<GridItem>();
-    /// <summary>中文含义：放置位置网格。与当前尺寸一致的放置规划占位缓冲，不是额外的物品数据副本。</summary>
+    /// <summary>与当前尺寸一致的放置规划占位缓冲，不是额外的物品数据副本。</summary>
     private bool[, ] placementGrid;
-    /// <summary>中文含义：放置位置变化集合。新增和转移时复用的规划列表，失败清空，成功后统一应用。</summary>
+    /// <summary>新增和转移时复用的规划列表，失败清空，成功后统一应用。</summary>
     private readonly List<PlacementChange> placementChanges = new List<PlacementChange>();
-    /// <summary>中文含义：回滚状态集合。合成期间保存的原实例字段快照，失败恢复后清空。</summary>
+    /// <summary>合成期间保存的原实例字段快照，失败恢复后清空。</summary>
     private readonly List<ItemState> rollbackStates = new List<ItemState>();
-    /// <summary>中文含义：运行版本。每次 Initialize 递增的运行版本，物品使用和延迟寄存据此拒绝旧回调。</summary>
+    /// <summary>每次 Initialize 递增的运行版本，物品使用和延迟寄存据此拒绝旧回调。</summary>
     public int RunVersion { get; private set; }
 
     /// <summary>一次新增或合并计划，规划阶段记录目标及放置数值，所有位置成功后才统一提交。</summary>
     private struct PlacementChange
     {
-        /// <summary>中文含义：目标背包网格物品。原物品实例引用，提交或回退时保留其身份。</summary>
+        /// <summary>原物品实例引用，提交或回退时保留其身份。</summary>
         internal GridItem target;
-        /// <summary>中文含义：数量。记录或规划的堆叠数量。</summary>
+        /// <summary>记录或规划的堆叠数量。</summary>
         internal int count;
-        /// <summary>中文含义：横向。记录或规划的横坐标。</summary>
+        /// <summary>记录或规划的横坐标。</summary>
         internal int x;
-        /// <summary>中文含义：纵向。记录或规划的纵坐标。</summary>
+        /// <summary>记录或规划的纵坐标。</summary>
         internal int y;
-        /// <summary>中文含义：旋转。记录或规划的四分之一圈旋转编号。</summary>
+        /// <summary>记录或规划的四分之一圈旋转编号。</summary>
         internal int rotation;
     }
 
     /// <summary>合成事务的原实例与字段回退记录，失败时原位恢复，不替换实例身份。</summary>
     private struct ItemState
     {
-        /// <summary>中文含义：目标背包网格物品。原物品实例引用，提交或回退时保留其身份。</summary>
+        /// <summary>原物品实例引用，提交或回退时保留其身份。</summary>
         internal GridItem target;
-        /// <summary>中文含义：当前物品数据配置。记录时的物品定义引用。</summary>
+        /// <summary>记录时的物品定义引用。</summary>
         internal ItemData item;
-        /// <summary>中文含义：数量。记录或规划的堆叠数量。</summary>
+        /// <summary>记录或规划的堆叠数量。</summary>
         internal int count;
-        /// <summary>中文含义：横向。记录或规划的横坐标。</summary>
+        /// <summary>记录或规划的横坐标。</summary>
         internal int x;
-        /// <summary>中文含义：纵向。记录或规划的纵坐标。</summary>
+        /// <summary>记录或规划的纵坐标。</summary>
         internal int y;
-        /// <summary>中文含义：旋转。记录或规划的四分之一圈旋转编号。</summary>
+        /// <summary>记录或规划的四分之一圈旋转编号。</summary>
         internal int rotation;
-        /// <summary>中文含义：耐久。回退记录中的原始耐久。</summary>
+        /// <summary>回退记录中的原始耐久。</summary>
         internal int durability;
     }
 
-    /// <summary>中文含义：物品目录列表。宿主传入并克隆的物品定义目录，用于查找配方和损坏替代品。</summary>
+    /// <summary>宿主传入并克隆的物品定义目录，用于查找配方和损坏替代品。</summary>
     private ItemData[] itemCatalog;
-    /// <summary>中文含义：需求缓冲区。配方解析共用的材料需求缓冲，按物品标识合并数量。</summary>
+    /// <summary>配方解析共用的材料需求缓冲，按物品标识合并数量。</summary>
     private readonly List<CraftingIngredientRequirement> requirementBuffer = new List<CraftingIngredientRequirement>();
-    /// <summary>中文含义：已取得物品编号集合。本局曾成功加入的物品标识集合，用于首次获得等资格查询。</summary>
+    /// <summary>本局曾成功加入的物品标识集合，用于首次获得等资格查询。</summary>
     private readonly HashSet<string> acquiredItemIds = new HashSet<string>();
-    /// <summary>中文含义：背包变化时的通知回调。完整数据提交后的同步事实通知，消费者读取当前结果刷新显示。</summary>
+    /// <summary>完整数据提交后的同步事实通知，消费者读取当前结果刷新显示。</summary>
     public event System.Action OnInventoryChanged;
     /// <summary>兼容查询入口，返回当前实例的实时只读包装；独立值查询使用 ReadSnapshot。</summary>
     public IReadOnlyList<GridItem> GetItems() => readOnlyItem;
@@ -132,9 +132,9 @@ System.Action presentationHandler = PresentationRequest;
 
     /// <summary>兼容显示刷新入口，只转发已有变化通知，不改变背包数据。</summary>
     public void NotificationViewRefresh() => NotifyChanged();
-    /// <summary>中文含义：公文包宽度。消费者只读查询当前公文包宽度。</summary>
+    /// <summary>消费者只读查询当前公文包宽度。</summary>
     public int CaseWidth => caseWidth;
-    /// <summary>中文含义：公文包高度。消费者只读查询当前公文包高度。</summary>
+    /// <summary>消费者只读查询当前公文包高度。</summary>
     public int CaseHeight => caseHeight;
 
     /// <summary>放置相关入口共用的缓冲准备，尺寸变化时重新分配规划网格；不重新创建物品实例。</summary>
@@ -154,11 +154,11 @@ int height = Mathf.Max(0, caseHeight);
 
     // ========================== 占用检查 ==========================
     /// <summary>移动、旋转和空位查找共用的占位判断，先检查边界，再逐格排除已有实例。</summary>
-    /// <param name="x">中文含义：横向。拟放置左上角横坐标。</param>
-    /// <param name="y">中文含义：纵向。拟放置左上角纵坐标。</param>
-    /// <param name="w">中文含义：宽度。旋转后宽度。</param>
-    /// <param name="h">中文含义：高度。旋转后高度。</param>
-    /// <param name="excludeItem">中文含义：排除物品。移动或旋转时排除自身实例，允许为空。</param>
+    /// <param name="x">拟放置左上角横坐标。</param>
+    /// <param name="y">拟放置左上角纵坐标。</param>
+    /// <param name="w">旋转后宽度。</param>
+    /// <param name="h">旋转后高度。</param>
+    /// <param name="excludeItem">移动或旋转时排除自身实例，允许为空。</param>
     bool CanPlaceAt(int x, int y, int w, int h, GridItem excludeItem = null)
     {
         EnsureGrid();
@@ -211,8 +211,8 @@ foreach (var gi in items)
     }
 
     /// <summary>宿主格子查询入口，返回第一个占据该格子的实例，未命中返回 null。</summary>
-    /// <param name="x">中文含义：横向。格子横坐标。</param>
-    /// <param name="y">中文含义：纵向。格子纵坐标。</param>
+    /// <param name="x">格子横坐标。</param>
+    /// <param name="y">格子纵坐标。</param>
     public GridItem GetItemAt(int x, int y)
     {
         // 本轮检查占位的实例，命中后直接返回。
@@ -230,8 +230,8 @@ foreach (var gi in items)
 
     // ========================== 添加物品 ==========================
     /// <summary>拾取宿主添加普通物品；TryAddPlanned 全部规划成功才提交，随后通知背包变化。</summary>
-    /// <param name="item">中文含义：当前物品数据配置。要加入的物品定义。</param>
-    /// <param name="count">中文含义：数量。本次加入数量，默认一。</param>
+    /// <param name="item">要加入的物品定义。</param>
+    /// <param name="count">本次加入数量，默认一。</param>
     public bool AddItem(ItemData item, int count = 1)
     {
         if (!TryAddPlanned(item, count, ResolveInitialDurability(item), null))
@@ -244,7 +244,7 @@ foreach (var gi in items)
     }
 
     /// <summary>使用、转移及布局入口核验归属，只接受本模型实际持有的非空实例。</summary>
-    /// <param name="source">中文含义：来源背包网格物品。待核验物品实例。</param>
+    /// <param name="source">待核验物品实例。</param>
     public bool TryAddWeaponWithRearrangement(ItemData weapon)
     {
         if (weapon == null || weapon.itemType != ItemType.Weapon || weapon.gridWidth <= 0 || weapon.gridHeight <= 0)
@@ -334,14 +334,14 @@ foreach (var gi in items)
 
     internal bool ContainsInstance(GridItem source) => source != null && items.Contains(source);
     /// <summary>使用或跨容器事务内部调用，只移除正数量的已持有实例；通知由整个事务提交后统一发送。</summary>
-    /// <param name="source">中文含义：来源背包网格物品。待移除的已持有实例。</param>
+    /// <param name="source">待移除的已持有实例。</param>
     internal bool RemoveInstanceSilently(GridItem source)
     {
         return source != null && source.count > 0 && items.Remove(source);
     }
 
     /// <summary>仓库取出事务调用，带入原实例及耐久做完整放置规划，成功后由外部提交链统一通知。</summary>
-    /// <param name="source">中文含义：来源背包网格物品。仓库拟转入的原实例，不得已归属本背包。</param>
+    /// <param name="source">仓库拟转入的原实例，不得已归属本背包。</param>
     internal bool AddTransferredSilently(GridItem source)
     {
         return source != null && !items.Contains(source) && TryAddPlanned(source.item, source.count, source.currentDurability, source);
@@ -350,10 +350,10 @@ foreach (var gi in items)
     /// <summary>仓库确认双方数据都提交后调用，发布一次背包变化事实。</summary>
     internal void PublishTransfer() => NotifyChanged();
     /// <summary>添加与转移共用；先规划堆叠、旋转和全部占位，任一放置失败则不写实例，全部成功才提交并登记本局获得。</summary>
-    /// <param name="item">中文含义：当前物品数据配置。目标定义。</param>
-    /// <param name="count">中文含义：数量。待放入的数量，规划中逐步减少。</param>
-    /// <param name="durability">中文含义：耐久。所有新增实例或合并检查使用的耐久。</param>
-    /// <param name="source">中文含义：来源背包网格物品。跨容器时可复用的原实例，普通拾取为空。</param>
+    /// <param name="item">目标定义。</param>
+    /// <param name="count">待放入的数量，规划中逐步减少。</param>
+    /// <param name="durability">所有新增实例或合并检查使用的耐久。</param>
+    /// <param name="source">跨容器时可复用的原实例，普通拾取为空。</param>
     private bool TryAddPlanned(ItemData item, int count, int durability, GridItem source)
     {
         if (item == null || count <= 0 || item.gridWidth <= 0 || item.gridHeight <= 0)
@@ -487,9 +487,9 @@ GridItem added;
     }
 
     /// <summary>新增规划链调用，按先行后列扫描规划网格，返回首个能容纳指定矩形的位置。</summary>
-    /// <param name="width">中文含义：宽度。待放置宽度。</param>
-    /// <param name="height">中文含义：高度。待放置高度。</param>
-    /// <param name="position">中文含义：位置。成功时输出左上角位置，失败时输出默认值。</param>
+    /// <param name="width">待放置宽度。</param>
+    /// <param name="height">待放置高度。</param>
+    /// <param name="position">成功时输出左上角位置，失败时输出默认值。</param>
     private bool FindPlannedSlot(int width, int height, out Vector2Int position)
     {
         // 候选矩形左上角的逐行纵坐标。
@@ -532,10 +532,10 @@ for (int dx = 0; dx < width; dx++)
     }
 
     /// <summary>新增规划标记已占用矩形，只写规划缓冲，裁剪到当前网格边界。</summary>
-    /// <param name="x">中文含义：横向。矩形横坐标。</param>
-    /// <param name="y">中文含义：纵向。矩形纵坐标。</param>
-    /// <param name="width">中文含义：宽度。矩形宽度。</param>
-    /// <param name="height">中文含义：高度。矩形高度。</param>
+    /// <param name="x">矩形横坐标。</param>
+    /// <param name="y">矩形纵坐标。</param>
+    /// <param name="width">矩形宽度。</param>
+    /// <param name="height">矩形高度。</param>
     private void MarkPlacement(int x, int y, int width, int height)
     {
         // 裁剪后的绝对纵坐标。
@@ -584,14 +584,14 @@ foreach (ItemState state in rollbackStates)
     }
 
     /// <summary>首次获得消费者通过宿主查询本局曾加入记录，不取决于物品当前是否仍在背包。</summary>
-    /// <param name="itemId">中文含义：物品编号。非空物品定义标识。</param>
+    /// <param name="itemId">非空物品定义标识。</param>
     public bool HasAcquiredThisRun(string itemId)
     {
         return !string.IsNullOrEmpty(itemId) && acquiredItemIds.Contains(itemId);
     }
 
     /// <summary>新增规划实际提交后调用，将有效物品标识登记为本局已获得。</summary>
-    /// <param name="item">中文含义：当前物品数据配置。已成功加入的定义。</param>
+    /// <param name="item">已成功加入的定义。</param>
     void RegisterAcquiredItem(ItemData item)
     {
         if (item == null || string.IsNullOrEmpty(item.itemId))
@@ -603,9 +603,9 @@ foreach (ItemState state in rollbackStates)
     }
 
     /// <summary>自动整理调用，逐位置使用 CanPlaceAt 校验，返回首个空位或无值。</summary>
-    /// <param name="w">中文含义：宽度。目标宽度。</param>
-    /// <param name="h">中文含义：高度。目标高度。</param>
-    /// <param name="exclude">中文含义：排除。占位检查中排除的实例，整理时为空。</param>
+    /// <param name="w">目标宽度。</param>
+    /// <param name="h">目标高度。</param>
+    /// <param name="exclude">占位检查中排除的实例，整理时为空。</param>
     Vector2Int? FindEmptySlot(int w, int h, GridItem exclude)
     {
         // 按行扫描的候选纵坐标。
@@ -628,9 +628,9 @@ for (int x = 0; x <= caseWidth - w; x++)
 
     // ========================== 移动/旋转 ==========================
     /// <summary>布局宿主提交明确目标位置；检查实例归属和完整占位后写坐标并通知，失败保留原位置。</summary>
-    /// <param name="item">中文含义：当前背包网格物品。本背包持有的实例。</param>
-    /// <param name="newX">中文含义：新横向。目标横坐标。</param>
-    /// <param name="newY">中文含义：新纵向。目标纵坐标。</param>
+    /// <param name="item">本背包持有的实例。</param>
+    /// <param name="newX">目标横坐标。</param>
+    /// <param name="newY">目标纵坐标。</param>
     public bool MoveItem(GridItem item, int newX, int newY)
     {
         if (!ContainsInstance(item))
@@ -657,10 +657,10 @@ int h = item.Height;
     }
 
     /// <summary>拖动宿主提交偏好位置；先尝试裁剪后位置，再按指定半径选择最近合法格子并提交。</summary>
-    /// <param name="item">中文含义：当前背包网格物品。本背包持有的实例。</param>
-    /// <param name="preferredX">中文含义：优先横向。偏好横坐标。</param>
-    /// <param name="preferredY">中文含义：优先纵向。偏好纵坐标。</param>
-    /// <param name="snapRadius">中文含义：吸附半径。目标附近吸附搜索半径，至少按零处理。</param>
+    /// <param name="item">本背包持有的实例。</param>
+    /// <param name="preferredX">偏好横坐标。</param>
+    /// <param name="preferredY">偏好纵坐标。</param>
+    /// <param name="snapRadius">目标附近吸附搜索半径，至少按零处理。</param>
     public bool MoveItemNear(GridItem item, int preferredX, int preferredY, int snapRadius = 1)
     {
         if (!ContainsInstance(item))
@@ -753,7 +753,7 @@ int distance = dx * dx + dy * dy;
     }
 
     /// <summary>布局宿主请求顺时针转九十度；临时应用新布局校验，碰撞时恢复原坐标及旋转，成功才通知。</summary>
-    /// <param name="item">中文含义：当前背包网格物品。要旋转的已持有实例。</param>
+    /// <param name="item">要旋转的已持有实例。</param>
     public bool RotateItem(GridItem item)
     {
         if (!ContainsInstance(item))
@@ -908,7 +908,7 @@ System.Action presentationHandler = PresentationRequest;
 
     // ========================== 使用/移除 ==========================
     /// <summary>物品服务和宿主查询直接使用资格，允许弹药和武器；治疗品要求配置至少一种生命效果。</summary>
-    /// <param name="item">中文含义：当前物品数据配置。待检查的物品定义。</param>
+    /// <param name="item">待检查的物品定义。</param>
     public bool CanUseItem(ItemData item)
     {
         if (item == null)
@@ -930,17 +930,17 @@ System.Action presentationHandler = PresentationRequest;
     }
 
     /// <summary>拖放宿主只读查询两件实例是否对应现有双材料配方，复用 FindCraftResult。</summary>
-    /// <param name="first">中文含义：第一个背包网格物品。第一件候选实例。</param>
-    /// <param name="second">中文含义：第二个背包网格物品。第二件候选实例。</param>
+    /// <param name="first">第一件候选实例。</param>
+    /// <param name="second">第二件候选实例。</param>
     public bool CanCombine(GridItem first, GridItem second)
     {
         return FindCraftResult(first, second) != null;
     }
 
     /// <summary>拖放组合提交入口；验证材料、保存事务、扣料并规划产物，失败恢复原实例，成功后发送表现与变化事实。</summary>
-    /// <param name="first">中文含义：第一个背包网格物品。第一件材料实例。</param>
-    /// <param name="second">中文含义：第二个背包网格物品。第二件材料实例，可与第一件为同一堆叠。</param>
-    /// <param name="result">中文含义：当前物品数据配置。成功时的产物定义，失败时清为空。</param>
+    /// <param name="first">第一件材料实例。</param>
+    /// <param name="second">第二件材料实例，可与第一件为同一堆叠。</param>
+    /// <param name="result">成功时的产物定义，失败时清为空。</param>
     public bool TryCombine(GridItem first, GridItem second, out ItemData result)
     {
         result = null;
@@ -1028,7 +1028,7 @@ int typeComparison = GetCraftingSortOrder(left).CompareTo(GetCraftingSortOrder(r
     }
 
     /// <summary>配方列表排序委托调用，弹药优先、治疗其次，其他随后，空定义排最后。</summary>
-    /// <param name="item">中文含义：当前物品数据配置。待排序产物定义。</param>
+    /// <param name="item">待排序产物定义。</param>
     static int GetCraftingSortOrder(ItemData item)
     {
         if (item == null)
@@ -1050,7 +1050,7 @@ int typeComparison = GetCraftingSortOrder(left).CompareTo(GetCraftingSortOrder(r
     }
 
     /// <summary>合成宿主只读查询材料数量是否充足，使用合并需求缓冲逐条核对库存。</summary>
-    /// <param name="result">中文含义：当前物品数据配置。拟合成的产物定义。</param>
+    /// <param name="result">拟合成的产物定义。</param>
     public bool CanCraft(ItemData result)
     {
         if (!TryBuildRequirements(result, requirementBuffer))
@@ -1075,8 +1075,8 @@ CraftingIngredientRequirement requirement = requirementBuffer[i];
     }
 
     /// <summary>数量配方提交入口；保存原实例，逐项静默扣料并规划产物，任一失败原位恢复，成功后统一通知。</summary>
-    /// <param name="result">中文含义：当前物品数据配置。拟合成的产物定义。</param>
-    /// <param name="craftedCount">中文含义：合成后的数量。成功时输出产物数量，失败时为零。</param>
+    /// <param name="result">拟合成的产物定义。</param>
+    /// <param name="craftedCount">成功时输出产物数量，失败时为零。</param>
     public bool TryCraft(ItemData result, out int craftedCount)
     {
         craftedCount = 0;
@@ -1123,7 +1123,7 @@ System.Action presentationHandler = PresentationRequest;
     }
 
     /// <summary>合成显示链查询材料需求与现有数量，使用定义显示名，缺定义时使用标识。</summary>
-    /// <param name="result">中文含义：当前物品数据配置。要显示的产物配方。</param>
+    /// <param name="result">要显示的产物配方。</param>
     public string GetCraftingRequirementText(ItemData result)
     {
         if (!TryBuildRequirements(result, requirementBuffer))
@@ -1166,7 +1166,7 @@ int owned = GetItemCount(requirement.itemId);
     }
 
     /// <summary>物品说明显示链查询该材料参与的配方，收集公式后组成提示；不执行合成。</summary>
-    /// <param name="ingredient">中文含义：合成材料。待查询材料定义。</param>
+    /// <param name="ingredient">待查询材料定义。</param>
     public string GetCraftingHint(ItemData ingredient)
     {
         if (ingredient == null)
@@ -1226,8 +1226,8 @@ for (int requirementIndex = 0; requirementIndex < requirementBuffer.Count; requi
     }
 
     /// <summary>双材料资格及提交链共用查询，接受顺序交换或同种双份材料，返回首个符合目录配方的产物。</summary>
-    /// <param name="first">中文含义：第一个背包网格物品。第一件材料实例。</param>
-    /// <param name="second">中文含义：第二个背包网格物品。第二件材料实例。</param>
+    /// <param name="first">第一件材料实例。</param>
+    /// <param name="second">第二件材料实例。</param>
     ItemData FindCraftResult(GridItem first, GridItem second)
     {
         if (first == null || second == null || first.item == null || second.item == null)
@@ -1283,7 +1283,7 @@ bool duplicate = requirementBuffer.Count == 1 && requirementBuffer[0].count == 2
     }
 
     /// <summary>配方提示和耐久损坏替代链查询已注入目录，返回首个标识匹配定义，未找到返回 null。</summary>
-    /// <param name="itemId">中文含义：物品编号。待查询定义标识。</param>
+    /// <param name="itemId">待查询定义标识。</param>
     ItemData FindItemData(string itemId)
     {
         // 按现有目录顺序查找标识的索引。
@@ -1300,7 +1300,7 @@ for (int i = 0; i < itemCatalog.Length; i++)
     }
 
     /// <summary>配方查询共用资格判断，优先接受非空数量配方，否则要求两个兼容材料标识均非空。</summary>
-    /// <param name="item">中文含义：当前物品数据配置。待判断的产物定义。</param>
+    /// <param name="item">待判断的产物定义。</param>
     static bool IsCraftResult(ItemData item)
     {
         if (item == null)
@@ -1317,8 +1317,8 @@ for (int i = 0; i < itemCatalog.Length; i++)
     }
 
     /// <summary>合成与提示链共用解析，先清目标缓冲，优先解析数量配方并合并同标识，否则解析双材料兼容配方。</summary>
-    /// <param name="result">中文含义：当前物品数据配置。待解析的产物定义。</param>
-    /// <param name="target">中文含义：目标合成合成材料需求集合。接收合并材料需求的调用方缓冲，方法开头清空。</param>
+    /// <param name="result">待解析的产物定义。</param>
+    /// <param name="target">接收合并材料需求的调用方缓冲，方法开头清空。</param>
     bool TryBuildRequirements(ItemData result, List<CraftingIngredientRequirement> target)
     {
         target.Clear();
@@ -1358,9 +1358,9 @@ CraftingIngredientRequirement requirement = result.craftingIngredients[i];
     }
 
     /// <summary>需求解析内部调用，同标识累计数量，首次出现时创建一条需求记录。</summary>
-    /// <param name="requirements">中文含义：需求集合。当前需求列表。</param>
-    /// <param name="itemId">中文含义：物品编号。材料标识。</param>
-    /// <param name="count">中文含义：数量。本次需要合并的数量。</param>
+    /// <param name="requirements">当前需求列表。</param>
+    /// <param name="itemId">材料标识。</param>
+    /// <param name="count">本次需要合并的数量。</param>
     static void MergeRequirement(List<CraftingIngredientRequirement> requirements, string itemId, int count)
     {
         // 现有合并需求索引，命中标识时直接累计。
@@ -1380,7 +1380,7 @@ for (int i = 0; i < requirements.Count; i++)
     }
 
     /// <summary>材料提示链构造一条材料到产物公式，不包含库存变化或业务提交。</summary>
-    /// <param name="result">中文含义：当前物品数据配置。公式对应的产物定义。</param>
+    /// <param name="result">公式对应的产物定义。</param>
     string GetRecipeFormulaText(ItemData result)
     {
         if (!TryBuildRequirements(result, requirementBuffer))
@@ -1420,7 +1420,7 @@ string ingredientName;
     }
 
     /// <summary>使用或合成事务内部静默消费一份实例，数量降至零时移除，由外层统一通知。</summary>
-    /// <param name="item">中文含义：当前背包网格物品。已经核验的待消费实例。</param>
+    /// <param name="item">已经核验的待消费实例。</param>
     internal void ConsumeGridItem(GridItem item)
     {
         item.count--;
@@ -1431,8 +1431,8 @@ string ingredientName;
     }
 
     /// <summary>丢弃宿主按格子定位并移除整份堆叠，未命中无操作，成功后通知。</summary>
-    /// <param name="x">中文含义：横向。格子横坐标。</param>
-    /// <param name="y">中文含义：纵向。格子纵坐标。</param>
+    /// <param name="x">格子横坐标。</param>
+    /// <param name="y">格子纵坐标。</param>
     public void DiscardItemAt(int x, int y)
     {
         // 指定格子命中的实例，未命中时为空。
@@ -1448,8 +1448,8 @@ var gi = GetItemAt(x, y);
     }
 
     /// <summary>宿主按标识移除数量，静默扣除成功后才发布一次变化通知。</summary>
-    /// <param name="itemId">中文含义：物品编号。待移除的物品标识。</param>
-    /// <param name="count">中文含义：数量。待移除数量，默认一。</param>
+    /// <param name="itemId">待移除的物品标识。</param>
+    /// <param name="count">待移除数量，默认一。</param>
     public bool RemoveItem(string itemId, int count = 1)
     {
         if (!RemoveItemInternal(itemId, count))
@@ -1462,8 +1462,8 @@ var gi = GetItemAt(x, y);
     }
 
     /// <summary>数量合成及公开移除共用，先验证总量，再倒序逐堆叠扣除，不在中途通知。</summary>
-    /// <param name="itemId">中文含义：物品编号。待移除标识。</param>
-    /// <param name="count">中文含义：数量。尚待移除数量，循环中逐步减少。</param>
+    /// <param name="itemId">待移除标识。</param>
+    /// <param name="count">尚待移除数量，循环中逐步减少。</param>
     bool RemoveItemInternal(string itemId, int count)
     {
         if (count <= 0 || string.IsNullOrEmpty(itemId))
@@ -1508,7 +1508,7 @@ int toRemove = Mathf.Min(count, gi.count);
     }
 
     /// <summary>库存消费者按标识汇总当前实例数量，不复制或修改集合。</summary>
-    /// <param name="itemId">中文含义：物品编号。待统计的定义标识。</param>
+    /// <param name="itemId">待统计的定义标识。</param>
     public int GetItemCount(string itemId)
     {
         // 所有匹配实例数量的累计值。
@@ -1528,15 +1528,15 @@ foreach (var gi in items)
     }
 
     /// <summary>资格消费者以总量查询核对所需数量，复用 GetItemCount。</summary>
-    /// <param name="itemId">中文含义：物品编号。待检查标识。</param>
-    /// <param name="count">中文含义：数量。最低所需数量，默认一。</param>
+    /// <param name="itemId">待检查标识。</param>
+    /// <param name="count">最低所需数量，默认一。</param>
     public bool HasItem(string itemId, int count = 1)
     {
         return GetItemCount(itemId) >= count;
     }
 
     /// <summary>使用及耐久链按现有列表顺序找到首个标识匹配的实例，不以新对象代替。</summary>
-    /// <param name="itemId">中文含义：物品编号。待查询定义标识。</param>
+    /// <param name="itemId">待查询定义标识。</param>
     public GridItem GetFirstItem(string itemId)
     {
         // 当前实例列表索引。
@@ -1556,7 +1556,7 @@ GridItem gridItem = items[i];
     }
 
     /// <summary>武器或物品宿主检查首个匹配实例是否无需耐久或仍有正数耐久。</summary>
-    /// <param name="itemId">中文含义：物品编号。待查询定义标识。</param>
+    /// <param name="itemId">待查询定义标识。</param>
     public bool HasUsableDurability(string itemId)
     {
         // 首个匹配标识的实例，后续只检查它的耐久资格。
@@ -1566,9 +1566,9 @@ GridItem gridItem = GetFirstItem(itemId);
     }
 
     /// <summary>耐久消费宿主调用；仅处理启用耐久的首个匹配实例，负初始值先恢复配置上限，归零时原位替换定义并通知。</summary>
-    /// <param name="itemId">中文含义：物品编号。目标实例的定义标识。</param>
-    /// <param name="amount">中文含义：大小。正数耐久消耗量。</param>
-    /// <param name="broken">中文含义：是否损坏。输出本次消费后是否归零。</param>
+    /// <param name="itemId">目标实例的定义标识。</param>
+    /// <param name="amount">正数耐久消耗量。</param>
+    /// <param name="broken">输出本次消费后是否归零。</param>
     public bool TryConsumeDurability(string itemId, int amount, out bool broken)
     {
         return TryConsumeDurability(GetFirstItem(itemId), amount, out broken);
@@ -1615,7 +1615,7 @@ GridItem gridItem = GetFirstItem(itemId);
     }
 
     /// <summary>耐久归零链调用，按注入目录替换定义并保留原位置；找不到替代品时发送诊断并保留原定义。</summary>
-    /// <param name="gridItem">中文含义：背包网格物品。已经损坏的原实例。</param>
+    /// <param name="gridItem">已经损坏的原实例。</param>
     private void ReplaceBrokenItem(GridItem gridItem)
     {
         // 损坏定义指定的替代物品标识。
@@ -1649,7 +1649,7 @@ System.Action<string> diagnosticHandler = Diagnostics;
     }
 
     /// <summary>新增与合成链读取定义耐久；启用耐久时至少一，否则返回既有未设置值 -1。</summary>
-    /// <param name="item">中文含义：当前物品数据配置。拟创建实例的物品定义。</param>
+    /// <param name="item">拟创建实例的物品定义。</param>
     private static int ResolveInitialDurability(ItemData item)
     {
         if (item != null && item.usesDurability)
@@ -1677,17 +1677,17 @@ System.Action changedHandler = OnInventoryChanged;
     [System.Serializable]
     private class GridItemSaveData
     {
-        /// <summary>中文含义：物品编号。序列化时复制的定义标识。</summary>
+        /// <summary>序列化时复制的定义标识。</summary>
         public string itemId;
-        /// <summary>中文含义：数量。记录或规划的堆叠数量。</summary>
+        /// <summary>记录或规划的堆叠数量。</summary>
         public int count;
-        /// <summary>中文含义：网格横向。序列化时的网格横坐标。</summary>
+        /// <summary>序列化时的网格横坐标。</summary>
         public int gridX;
-        /// <summary>中文含义：网格纵向。序列化时的网格纵坐标。</summary>
+        /// <summary>序列化时的网格纵坐标。</summary>
         public int gridY;
-        /// <summary>中文含义：旋转。记录或规划的四分之一圈旋转编号。</summary>
+        /// <summary>记录或规划的四分之一圈旋转编号。</summary>
         public int rotation;
-        /// <summary>中文含义：当前耐久。序列化时的实例耐久。</summary>
+        /// <summary>序列化时的实例耐久。</summary>
         public int currentDurability;
     }
 
@@ -1708,7 +1708,7 @@ foreach (var gi in items)
     }
 
     /// <summary>保留已有未实现的存档入口，本次可读性重构不新增恢复行为。</summary>
-    /// <param name="json">中文含义：序列化文本。预留的存档文本输入，当前实现不读取。</param>
+    /// <param name="json">预留的存档文本输入，当前实现不读取。</param>
     public void Deserialize(string json)
     {
     // TODO: 存档系统集成后实现

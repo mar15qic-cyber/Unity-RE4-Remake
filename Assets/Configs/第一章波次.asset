@@ -19,14 +19,103 @@ MonoBehaviour:
   bellSurvivalDuration: 600
   reinforcementSize: 4
   villagePatrolPositions:
-  - {x: -22.32, y: 0.08, z: -11.08}
-  - {x: -17.29, y: -0.04, z: -4.37}
-  - {x: -10, y: 0.03, z: -6.35}
-  - {x: -3.9, y: 0.04, z: -3.3}
-  - {x: 3.55, y: 0.03, z: -1.5}
-  - {x: 12, y: 0.2, z: -6}
-  - {x: 19.32, y: 0.27, z: -1.6}
-  - {x: 12.95, y: 0.23, z: 7.95}
+  - {x: -22.32, y: 0.05, z: -11.08}
+  - {x: -19.12, y: 0.58, z: -1.82}
+  - {x: -10, y: 0.02, z: -6.35}
+  - {x: -3.9, y: 0.02, z: -3.3}
+  - {x: 5.8, y: 0.12, z: -1.19}
+  - {x: 11.59, y: 0.25, z: -5.11}
+  - {x: 19.32, y: 0.24, z: -1.6}
+  - {x: 8, y: 0.07, z: 7.6}
+  villagePatrolPosts:
+  - label: "P0_\u4E09\u53F7\u5C4B\u524D\u5357\u884C"
+    role: 1
+    spawnPosition: {x: -10, y: 0.03, z: -7}
+    overrideInitialYaw: 1
+    initialYaw: 85.5
+    routeWaypoints:
+    - {x: -10, y: 0.03, z: -7}
+    - {x: -4.19, y: 0.06, z: -6.54}
+    dwellMinSeconds: 1.2
+    dwellMaxSeconds: 2
+    lookSweepAngle: 15
+  - label: "P1_\u6559\u5802\u5317\u4E1C\u4FA7\u5DE1\u903B"
+    role: 1
+    spawnPosition: {x: -19.54, y: 0.7, z: 4}
+    overrideInitialYaw: 1
+    initialYaw: 30.8
+    routeWaypoints:
+    - {x: -19.54, y: 0.7, z: 4}
+    - {x: -15.96, y: 1.01, z: 10.02}
+    dwellMinSeconds: 1.5
+    dwellMaxSeconds: 2.2
+    lookSweepAngle: 12
+  - label: "P2_\u7BDD\u706B\u897F\u4FA7\u5357\u884C"
+    role: 1
+    spawnPosition: {x: -2.5, y: 0.01, z: -5.5}
+    overrideInitialYaw: 1
+    initialYaw: 79.8
+    routeWaypoints:
+    - {x: -2.5, y: 0.01, z: -5.5}
+    - {x: 3.06, y: 0, z: -4.51}
+    dwellMinSeconds: 1.2
+    dwellMaxSeconds: 2
+    lookSweepAngle: 15
+  - label: "P3_\u7BDD\u706B\u5357\u4E1C\u5DE1\u903B"
+    role: 1
+    spawnPosition: {x: 0.36, y: 0.22, z: 1.04}
+    overrideInitialYaw: 1
+    initialYaw: 96.2
+    routeWaypoints:
+    - {x: 0.36, y: 0.22, z: 1.04}
+    - {x: 4.79, y: -0.09, z: 0.56}
+    dwellMinSeconds: 1.2
+    dwellMaxSeconds: 2
+    lookSweepAngle: 15
+  - label: "P4_\u4E3B\u5E72\u9053\u4E2D\u6BB5\u5357\u884C"
+    role: 1
+    spawnPosition: {x: 8.5, y: -0.15, z: 3.22}
+    overrideInitialYaw: 1
+    initialYaw: 80.9
+    routeWaypoints:
+    - {x: 8.5, y: -0.15, z: 3.22}
+    - {x: 13.5, y: -0.06, z: 4.02}
+    dwellMinSeconds: 1.2
+    dwellMaxSeconds: 2
+    lookSweepAngle: 15
+  - label: "P5_\u4E8C\u53F7\u5C4B\u5317\u4FA7\u897F\u884C"
+    role: 1
+    spawnPosition: {x: 11.59, y: 0.25, z: -5.12}
+    overrideInitialYaw: 1
+    initialYaw: 278.2
+    routeWaypoints:
+    - {x: 11.59, y: 0.25, z: -5.12}
+    - {x: 6.6, y: 0.15, z: -4.4}
+    dwellMinSeconds: 1.2
+    dwellMaxSeconds: 2
+    lookSweepAngle: 15
+  - label: "P6_\u6751\u53E3\u4E3B\u8DEF\u897F\u884C"
+    role: 1
+    spawnPosition: {x: 15.72, y: 0.26, z: -1}
+    overrideInitialYaw: 1
+    initialYaw: 272.2
+    routeWaypoints:
+    - {x: 15.72, y: 0.26, z: -1}
+    - {x: 10.5, y: 0.02, z: -0.8}
+    dwellMinSeconds: 1.2
+    dwellMaxSeconds: 2
+    lookSweepAngle: 15
+  - label: "P7_\u6751\u53E3\u4E1C\u5357\u4FA7\u897F\u884C"
+    role: 1
+    spawnPosition: {x: 17.2, y: 0.11, z: 6.2}
+    overrideInitialYaw: 1
+    initialYaw: 281.3
+    routeWaypoints:
+    - {x: 17.2, y: 0.11, z: 6.2}
+    - {x: 12.21, y: 0.12, z: 7.2}
+    dwellMinSeconds: 1.2
+    dwellMaxSeconds: 2
+    lookSweepAngle: 15
   villageReinforcementSites:
   - position: {x: 20.4, y: 0.08, z: -9.98}
     excludedPlayerArea:
@@ -70,3 +159,7 @@ MonoBehaviour:
   secondWaveDelay: 2
   waveSpawnInterval: 0.12
   spawnRetryDelay: 1
+  farmEntranceRadius: 6
+  farmEntranceKills: 6
+  farmEntranceSeconds: 120
+  entranceSawmanHealth: 360

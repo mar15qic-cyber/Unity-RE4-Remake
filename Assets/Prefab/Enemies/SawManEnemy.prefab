@@ -214,8 +214,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.1
-  m_Height: 0.2
+  m_Radius: 0.0009999999
+  m_Height: 0.003615001
   m_Direction: 0
   m_Center: {x: -0.0013075005, y: -1.1959113e-10, z: -1.4551917e-10}
 --- !u!114 &5036792355742360260
@@ -960,8 +960,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.16
-  m_Height: 0.32
+  m_Radius: 0.0016
+  m_Height: 0.0032
   m_Direction: 1
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &3971694918177812494
@@ -1845,8 +1845,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.1
-  m_Height: 0.2
+  m_Radius: 0.0009999999
+  m_Height: 0.0050201192
   m_Direction: 1
   m_Center: {x: 0.0000000011059456, y: -0.0020099997, z: 0.000015499985}
 --- !u!114 &4359164823889079502
@@ -1893,38 +1893,6 @@ Transform:
   m_Children:
   - {fileID: 8882095395317278888}
   m_Father: {fileID: 4709499607648199484}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1547955659134482808
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 9135235747940528564}
-  m_Layer: 0
-  m_Name: root
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 0
-  m_IsActive: 1
---- !u!4 &9135235747940528564
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1547955659134482808}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -0, y: 0, z: 0}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children:
-  - {fileID: 4430415113130682181}
-  m_Father: {fileID: 3021407156809459343}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1591245339594328645
 GameObject:
@@ -2237,6 +2205,38 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 4430415113130682181}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &2033677972520969466
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 4908852839726062346}
+  m_Layer: 0
+  m_Name: root
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &4908852839726062346
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2033677972520969466}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: -0, z: -0, w: 1}
+  m_LocalPosition: {x: -0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 4430415113130682181}
+  m_Father: {fileID: 3021407156809459343}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &2152809428153424939
 GameObject:
@@ -2579,7 +2579,7 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.09
+  m_Radius: 0.00089999975
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &1923495877889022943
 MonoBehaviour:
@@ -3189,7 +3189,7 @@ Transform:
   m_LocalScale: {x: 100, y: 100, z: 100}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 9135235747940528564}
+  - {fileID: 4908852839726062346}
   m_Father: {fileID: 7842843568253134087}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &3119179864653613753
@@ -3501,8 +3501,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.095
-  m_Height: 0.19
+  m_Radius: 0.00095
+  m_Height: 0.005168435
   m_Direction: 1
   m_Center: {x: 0.0000015006407, y: -0.0021084996, z: -0.00005499999}
 --- !u!114 &6377323876599024932
@@ -3694,7 +3694,7 @@ SkinnedMeshRenderer:
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 5646211241320470589, guid: ec9a969c500bba843b73762d34699be9, type: 3}
   m_Bones:
-  - {fileID: 9135235747940528564}
+  - {fileID: 4908852839726062346}
   - {fileID: 4430415113130682181}
   - {fileID: 371873250390746528}
   - {fileID: 1105254261757758426}
@@ -3710,7 +3710,7 @@ SkinnedMeshRenderer:
   - {fileID: 4167382443412999415}
   - {fileID: 1270253769671881}
   m_BlendShapeWeights: []
-  m_RootBone: {fileID: 9135235747940528564}
+  m_RootBone: {fileID: 4908852839726062346}
   m_AABB:
     m_Center: {x: 0.000025609566, y: 0.00090912526, z: 0.0063823406}
     m_Extent: {x: 0.000547576, y: 0.000090069196, z: 0.0044629574}
@@ -3771,8 +3771,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.1
-  m_Height: 0.2
+  m_Radius: 0.001
+  m_Height: 0.0036150012
   m_Direction: 0
   m_Center: {x: 0.0013075006, y: -0.0000000011763205, z: -1.1641532e-10}
 --- !u!114 &5795837261793859689
@@ -4536,8 +4536,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.1
-  m_Height: 0.2
+  m_Radius: 0.0009999999
+  m_Height: 0.0050201192
   m_Direction: 1
   m_Center: {x: -8.0035534e-10, y: -0.0020099997, z: 0.000015499998}
 --- !u!114 &3548856324287844245
@@ -4606,10 +4606,10 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.18
-  m_Height: 0.36
+  m_Radius: 0.0018000001
+  m_Height: 0.005004989
   m_Direction: 1
-  m_Center: {x: 0, y: 0.1, z: 0}
+  m_Center: {x: 0, y: 0.0016024895, z: 0.000004020054}
 --- !u!114 &1115165334552024144
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -5069,7 +5069,7 @@ SkinnedMeshRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 4527270077960196798}
   m_Enabled: 1
-  m_CastShadows: 1
+  m_CastShadows: 0
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
   m_StaticShadowCaster: 0
@@ -5084,7 +5084,7 @@ SkinnedMeshRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 4443162907197616969, guid: aba7bc963cfd823448237f0c106e628d, type: 3}
+  - {fileID: 2100000, guid: dec4d1cf30b3e5b4c820c337cab0a851, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
@@ -5315,7 +5315,7 @@ Transform:
   - {fileID: 5066986826037289945}
   - {fileID: 4946417627945631814}
   - {fileID: 3137869355449854762}
-  m_Father: {fileID: 9135235747940528564}
+  m_Father: {fileID: 4908852839726062346}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4547471012138744706
 GameObject:
@@ -5399,7 +5399,7 @@ SkinnedMeshRenderer:
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: 7916531477984413988, guid: ec9a969c500bba843b73762d34699be9, type: 3}
   m_Bones:
-  - {fileID: 9135235747940528564}
+  - {fileID: 4908852839726062346}
   - {fileID: 4430415113130682181}
   - {fileID: 371873250390746528}
   - {fileID: 1105254261757758426}
@@ -5415,7 +5415,7 @@ SkinnedMeshRenderer:
   - {fileID: 4167382443412999415}
   - {fileID: 1270253769671881}
   m_BlendShapeWeights: []
-  m_RootBone: {fileID: 9135235747940528564}
+  m_RootBone: {fileID: 4908852839726062346}
   m_AABB:
     m_Center: {x: 0.00040070195, y: 0.0009091254, z: 0.0065369317}
     m_Extent: {x: 0.0005538759, y: 0.000090069196, z: 0.0044670207}
@@ -6408,7 +6408,7 @@ MonoBehaviour:
   criticalStaggerCooldown: 0.85
   criticalStaggerOpensBodyTechnique: 1
   normalBodyTechniqueWindow: 1.1
-  eliteBodyTechniqueWindow: 0.85
+  eliteBodyTechniqueWindow: 3.8
   useSawmanHitToughness: 1
   sawmanHitReactionThresholdMultiplier: 1.5
   sawmanPoiseDamageMultiplier: 0.75
@@ -6639,15 +6639,15 @@ MonoBehaviour:
   chainsawExecutionFailureCooldown: 12
   chainsawExecutionCancelledCooldown: 3
   enableBodyTechniqueOpportunity: 1
-  bodyTechniquePromptDistance: 2.6
+  bodyTechniquePromptDistance: 2.8
   bodyTechniquePlayerFacingAngle: 110
   bodyTechniqueEnemyFacingAngle: 165
   bodyTechniqueDamage: 42
   spinningHookDamageMultiplier: 1.15
   bodyTechniqueCooldown: 0.6
-  bodyTechniqueOpenNormalizedTime: 0.42
-  bodyTechniqueCloseNormalizedTime: 0.78
-  bodyTechniqueMinimumWindowDuration: 0.65
+  bodyTechniqueOpenNormalizedTime: 0.12
+  bodyTechniqueCloseNormalizedTime: 0.95
+  bodyTechniqueMinimumWindowDuration: 3.8
   staggerBodyTechniqueOpenNormalizedTime: 0.12
   staggerBodyTechniqueCloseNormalizedTime: 0.9
   enableBodyTechniqueSplashDamage: 1
@@ -7560,6 +7560,8 @@ MonoBehaviour:
     sourceOrigin: {x: 0, y: 0, z: 0}
     sourceRight: {x: 0, y: 0, z: 0}
     villagerRole: 
+  unarmedWindowCross: {fileID: 0}
+  unarmedWindowLand: {fileID: 0}
   controller: {fileID: 0}
   agent: {fileID: 0}
   animator: {fileID: 0}
@@ -7610,6 +7612,7 @@ MonoBehaviour:
   headBodyTechniqueThreshold: 30
   legBodyTechniqueThreshold: 16
   nativeCombatProfile: {fileID: 0}
+  salvadorFaceDownRiseClip: {fileID: -1291042638671946802, guid: 0f7884e07cd7b1943a4e012b3775c5e1, type: 2}
   host: {fileID: 1140805946546734457}
   knifeAttackConfiguration:
   - canParry: 0
@@ -7719,10 +7722,6 @@ MonoBehaviour:
   - {fileID: 7400000, guid: d3171ab02faaf644190141ae80bb26b1, type: 2}
   - {fileID: 7400000, guid: 6997d22449ff4f147ba1c0c7adb86f95, type: 2}
   - {fileID: 7400000, guid: 275eee89987387646946236035aaab91, type: 2}
-  - {fileID: 7400000, guid: a17f0d1fb966ecd408923fbaefbaf544, type: 2}
-  - {fileID: 7400000, guid: 75a8550eba3ed2046815f7893bf3843d, type: 2}
-  - {fileID: 7400000, guid: 75bbf980a52aa314686ed50e783d5188, type: 2}
-  - {fileID: 7400000, guid: 97747af79cccaf749825883703a68d0d, type: 2}
   - {fileID: 7400000, guid: 25c0de70d5a5a5f4aaf1a40213078813, type: 2}
   - {fileID: 7400000, guid: 9f8c4cddd5aff9d43a3b641817571b21, type: 2}
   - {fileID: 7400000, guid: d5f1ee81f0fbd974da5034dfc8322074, type: 2}
@@ -7737,10 +7736,6 @@ MonoBehaviour:
   - {fileID: -8497865067073337290, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
   - {fileID: 1209221147868118298, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
   - {fileID: 7641861249157876543, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
-  - {fileID: -4679401359231429065, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
-  - {fileID: -2745210090634761972, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
-  - {fileID: 1929645942598009131, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
-  - {fileID: -4248164171320108472, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
   - {fileID: 7433221667993425559, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
   - {fileID: -5608536363741742863, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
   - {fileID: 973713118411969968, guid: b08e21b77e6e5cc4aae0d3c54af09cf3, type: 2}
@@ -8213,8 +8208,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.095
-  m_Height: 0.19
+  m_Radius: 0.00095
+  m_Height: 0.005168435
   m_Direction: 1
   m_Center: {x: -0.0000015002337, y: -0.0021084996, z: -0.000055000033}
 --- !u!114 &6992663987621183786
@@ -9785,8 +9780,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.1
-  m_Height: 0.2
+  m_Radius: 0.0009999998
+  m_Height: 0.0037949989
   m_Direction: 0
   m_Center: {x: 0.0013974995, y: -0.0000000013533282, z: 6.9849204e-10}
 --- !u!114 &7871878169230487676
@@ -9979,7 +9974,7 @@ SkinnedMeshRenderer:
   m_SkinnedMotionVectors: 1
   m_Mesh: {fileID: -2590965105864325474, guid: ec9a969c500bba843b73762d34699be9, type: 3}
   m_Bones:
-  - {fileID: 9135235747940528564}
+  - {fileID: 4908852839726062346}
   - {fileID: 4430415113130682181}
   - {fileID: 371873250390746528}
   - {fileID: 1105254261757758426}
@@ -9995,7 +9990,7 @@ SkinnedMeshRenderer:
   - {fileID: 4167382443412999415}
   - {fileID: 1270253769671881}
   m_BlendShapeWeights: []
-  m_RootBone: {fileID: 9135235747940528564}
+  m_RootBone: {fileID: 4908852839726062346}
   m_AABB:
     m_Center: {x: -0.000066033565, y: -0.00049793755, z: 0.004828712}
     m_Extent: {x: 0.0015339339, y: 0.0016982002, z: 0.005983495}
@@ -10688,8 +10683,8 @@ CapsuleCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 2
-  m_Radius: 0.1
-  m_Height: 0.2
+  m_Radius: 0.0009999999
+  m_Height: 0.0037949989
   m_Direction: 0
   m_Center: {x: -0.0013974995, y: -0.0000000019499569, z: 8.73115e-10}
 --- !u!114 &4650805120272556190
@@ -10950,8 +10945,8 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.12
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Radius: 0.0011999999
+  m_Center: {x: 0, y: 0.00058289256, z: 0.0001422549}
 --- !u!114 &1086888557179378556
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -12527,7 +12522,7 @@ SphereCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Radius: 0.09
+  m_Radius: 0.0009000001
   m_Center: {x: 0, y: 0, z: 0}
 --- !u!114 &239934783893722143
 MonoBehaviour:

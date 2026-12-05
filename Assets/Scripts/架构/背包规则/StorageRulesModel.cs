@@ -8,13 +8,13 @@ using System.Collections.Generic;
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Game.InventoryRules", "仓库规则模型")]
 public sealed class StorageRulesModel
 {
-    /// <summary>中文含义：仓库物品列表。仓库实际持有的物品实例集合，仅由初始化与转移入口修改。</summary>
+    /// <summary>仓库实际持有的物品实例集合，仅由初始化与转移入口修改。</summary>
     private readonly List<GridItem> storageItems = new List<GridItem>();
-    /// <summary>中文含义：只读物品。同一集合的只读包装，供旧查询读取；其中实例的内部写权限仍由规则层控制。</summary>
+    /// <summary>同一集合的只读包装，供旧查询读取；其中实例的内部写权限仍由规则层控制。</summary>
     private readonly System.Collections.ObjectModel.ReadOnlyCollection<GridItem> readOnlyItem;
-    /// <summary>中文含义：仓库变化集合。转移前规划的修改项，双方来源确认后才统一应用，失败时清空。</summary>
+    /// <summary>转移前规划的修改项，双方来源确认后才统一应用，失败时清空。</summary>
     private readonly List<StorageChange> storageChanges = new List<StorageChange>();
-    /// <summary>中文含义：仓库变化时的通知回调。仓库数据已经提交后的同步通知，宿主和界面订阅并读取当前数据。</summary>
+    /// <summary>仓库数据已经提交后的同步通知，宿主和界面订阅并读取当前数据。</summary>
     public event System.Action OnStorageChanged;
     /// <summary>仓库宿主创建模型时构造一次只读包装，不复制物品集合。</summary>
     public StorageRulesModel()
@@ -47,7 +47,7 @@ for (int i = 0; i < storageItems.Count; i++)
     }
 
     /// <summary>存取宿主核验实例归属时调用，只读检查，不比较定义或物品标识代替实例身份。</summary>
-    /// <param name="item">中文含义：当前背包网格物品。待检查实例。</param>
+    /// <param name="item">待检查实例。</param>
     /// <returns>当前集合确实持有该实例时为 true。</returns>
     public bool ContainsInstance(GridItem item)
     {
@@ -55,7 +55,7 @@ for (int i = 0; i < storageItems.Count; i++)
     }
 
     /// <summary>仓库宿主初始化本局时调用，清空旧内容，可放入一份初始奖励，然后发布变化。</summary>
-    /// <param name="reward">中文含义：奖励。可选的奖励定义；为空时初始化为空仓库。</param>
+    /// <param name="reward">可选的奖励定义；为空时初始化为空仓库。</param>
     public void Initialize(ItemData reward)
     {
         storageItems.Clear();
@@ -70,11 +70,11 @@ for (int i = 0; i < storageItems.Count; i++)
     /// <summary>一条尚未提交的仓库堆叠修改或新增实例规划。</summary>
     private struct StorageChange
     {
-        /// <summary>中文含义：目标背包网格物品。即将写入数量的目标实例。</summary>
+        /// <summary>即将写入数量的目标实例。</summary>
         internal GridItem target;
-        /// <summary>中文含义：数量。提交后的目标数量。</summary>
+        /// <summary>提交后的目标数量。</summary>
         internal int count;
-        /// <summary>中文含义：是否新增。是否还需要把目标实例加入仓库集合。</summary>
+        /// <summary>是否还需要把目标实例加入仓库集合。</summary>
         internal bool added;
     }
 
@@ -91,8 +91,8 @@ System.Action handler = OnStorageChanged;
     }
 
     /// <summary>寄存开始、动画回调及实际提交共用的来源核验，防止从外部容器或重复实例寄存。</summary>
-    /// <param name="item">中文含义：当前背包网格物品。拟寄存的物品实例。</param>
-    /// <param name="invMgr">中文含义：背包管理器。声称持有该实例的背包模型。</param>
+    /// <param name="item">拟寄存的物品实例。</param>
+    /// <param name="invMgr">声称持有该实例的背包模型。</param>
     /// <returns>实例有定义及正数数量、归属背包且尚未归属仓库时为 true。</returns>
     public bool ValidateInventorySource(GridItem item, InventoryRulesModel invMgr)
     {
@@ -105,8 +105,8 @@ System.Action handler = OnStorageChanged;
     }
 
     /// <summary>寄存事务调用；先规划堆叠和拆分，背包静默移除成功后统一提交仓库，再通知双方消费者。</summary>
-    /// <param name="source">中文含义：来源背包网格物品。背包持有的源实例，优先复用于第一份新增堆叠。</param>
-    /// <param name="invMgr">中文含义：背包管理器。源背包规则模型。</param>
+    /// <param name="source">背包持有的源实例，优先复用于第一份新增堆叠。</param>
+    /// <param name="invMgr">源背包规则模型。</param>
     /// <returns>双方数据均已交接时返回 true，来源无效或静默移除失败时不提交仓库规划。</returns>
     public bool CommitTransferToStorage(GridItem source, InventoryRulesModel invMgr)
     {
@@ -202,8 +202,8 @@ foreach (StorageChange change in storageChanges)
     }
 
     /// <summary>取出宿主调用；背包先静默规划接收，成功后仓库移除源实例，再通知双方读取最终状态。</summary>
-    /// <param name="item">中文含义：当前背包网格物品。当前仓库持有的源实例。</param>
-    /// <param name="invMgr">中文含义：背包管理器。目标背包规则模型。</param>
+    /// <param name="item">当前仓库持有的源实例。</param>
+    /// <param name="invMgr">目标背包规则模型。</param>
     /// <returns>成功完成双方交接时返回 true；空间不足或来源无效时保持原容器归属。</returns>
     public bool TransferToInventory(GridItem item, InventoryRulesModel invMgr)
     {

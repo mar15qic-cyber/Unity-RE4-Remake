@@ -7,19 +7,19 @@ namespace GameArchitecture
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "游戏架构", "Game.Contracts", "诊断事件")]
     public enum DiagnosticEvent
     {
-        /// <summary>中文含义：请求接受。请求通过审批。</summary>
+        /// <summary>请求通过审批。</summary>
         [UnityEngine.InspectorName("请求接受")]
         RequestAccept,
-        /// <summary>中文含义：请求拒绝。请求被拒绝，原因保存在诊断项中。</summary>
+        /// <summary>请求被拒绝，原因保存在诊断项中。</summary>
         [UnityEngine.InspectorName("请求拒绝")]
         RequestReject,
-        /// <summary>中文含义：状态变化。动作拥有者已经提交状态变化。</summary>
+        /// <summary>动作拥有者已经提交状态变化。</summary>
         [UnityEngine.InspectorName("状态变化")]
         StateChange,
-        /// <summary>中文含义：资源取得。动作取得关联资源或控制权。</summary>
+        /// <summary>动作取得关联资源或控制权。</summary>
         [UnityEngine.InspectorName("资源取得")]
         AssetAcquire,
-        /// <summary>中文含义：资源释放。动作释放关联资源或控制权。</summary>
+        /// <summary>动作释放关联资源或控制权。</summary>
         [UnityEngine.InspectorName("资源释放")]
         AssetRelease
     }
@@ -28,29 +28,29 @@ namespace GameArchitecture
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "游戏架构", "Game.Contracts", "架构诊断项")]
     public readonly struct ArchitectureDiagnosticEntry
     {
-        /// <summary>中文含义：请求。引起该条事实的业务请求上下文。</summary>
+        /// <summary>引起该条事实的业务请求上下文。</summary>
         public RequestContext Request { get; }
-        /// <summary>中文含义：动作。事实关联的动作句柄，保留对象租用和动作编号。</summary>
+        /// <summary>事实关联的动作句柄，保留对象租用和动作编号。</summary>
         public ActionHandle Action { get; }
-        /// <summary>中文含义：事件。本条事实的分类。</summary>
+        /// <summary>本条事实的分类。</summary>
         public DiagnosticEvent Event { get; }
-        /// <summary>中文含义：原因。接受、拒绝或变化的关联原因。</summary>
+        /// <summary>接受、拒绝或变化的关联原因。</summary>
         public RejectionReason Reason { get; }
-        /// <summary>中文含义：原始状态。提交变化之前的动作种类。</summary>
+        /// <summary>提交变化之前的动作种类。</summary>
         public ActionKind OriginalState { get; }
-        /// <summary>中文含义：新状态。提交变化之后的动作种类。</summary>
+        /// <summary>提交变化之后的动作种类。</summary>
         public ActionKind NewState { get; }
-        /// <summary>中文含义：时间。调用方提供的事实时间，日志不自行读取引擎时钟。</summary>
+        /// <summary>调用方提供的事实时间，日志不自行读取引擎时钟。</summary>
         public double Time { get; }
 
         /// <summary>动作拥有者在提交事实时复制数据，随后通过 Record 写入其持有的日志。</summary>
-        /// <param name="request">中文含义：请求。关联业务请求。</param>
-        /// <param name="action">中文含义：动作。关联动作句柄。</param>
-        /// <param name="eventValue">中文含义：事件值。事实分类。</param>
-        /// <param name="reason">中文含义：原因。关联原因。</param>
-        /// <param name="originalState">中文含义：原始状态。变化前状态。</param>
-        /// <param name="newState">中文含义：新状态。变化后状态。</param>
-        /// <param name="time">中文含义：时间。调用方提供的事实时间。</param>
+        /// <param name="request">关联业务请求。</param>
+        /// <param name="action">关联动作句柄。</param>
+        /// <param name="eventValue">事实分类。</param>
+        /// <param name="reason">关联原因。</param>
+        /// <param name="originalState">变化前状态。</param>
+        /// <param name="newState">变化后状态。</param>
+        /// <param name="time">调用方提供的事实时间。</param>
         public ArchitectureDiagnosticEntry(RequestContext request, ActionHandle action, DiagnosticEvent eventValue, RejectionReason reason, ActionKind originalState, ActionKind newState, double time)
         {
             Request = request;
@@ -70,17 +70,17 @@ namespace GameArchitecture
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "游戏架构", "Game.Contracts", "架构诊断记录")]
     public sealed class ArchitectureDiagnosticLog
     {
-        /// <summary>中文含义：缓冲区。构造时分配的固定容量缓冲，写满后覆盖最旧条目。</summary>
+        /// <summary>构造时分配的固定容量缓冲，写满后覆盖最旧条目。</summary>
         private readonly ArchitectureDiagnosticEntry[] buffer;
-        /// <summary>中文含义：下部元素位置。下一条记录的写入位置，写入后按容量循环。</summary>
+        /// <summary>下一条记录的写入位置，写入后按容量循环。</summary>
         private int lowerElementPosition;
-        /// <summary>中文含义：数量。当前保留的有效条目数，最大为缓冲长度。</summary>
+        /// <summary>当前保留的有效条目数，最大为缓冲长度。</summary>
         private int count;
-        /// <summary>中文含义：是否启用。调用方控制的记录开关；关闭时 Record 无操作，已有记录仍可读取。</summary>
+        /// <summary>调用方控制的记录开关；关闭时 Record 无操作，已有记录仍可读取。</summary>
         public bool Enable { get; set; }
 
         /// <summary>拥有者创建日志时分配缓冲；容量非正数时抛出参数异常。</summary>
-        /// <param name="capacity">中文含义：容量。要保留的最大条目数，默认 256。</param>
+        /// <param name="capacity">要保留的最大条目数，默认 256。</param>
         public ArchitectureDiagnosticLog(int capacity = 256)
         {
             if (capacity <= 0)
@@ -92,7 +92,7 @@ namespace GameArchitecture
         }
 
         /// <summary>拥有者提交事实后调用；开启记录时复制条目并推进写入位置，不创建新集合。</summary>
-        /// <param name="item">中文含义：当前架构诊断入口。调用方已经构造的事实条目，只读引用传入后复制到缓冲。</param>
+        /// <param name="item">调用方已经构造的事实条目，只读引用传入后复制到缓冲。</param>
         public void Record(in ArchitectureDiagnosticEntry item)
         {
             if (!Enable)

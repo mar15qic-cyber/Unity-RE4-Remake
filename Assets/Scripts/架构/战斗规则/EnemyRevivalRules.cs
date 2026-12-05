@@ -77,5 +77,13 @@ namespace GameArchitecture
         {
             Revision++;
         }
+
+        /// <summary>供对象池归还或复用时重置复起状态机。</summary>
+        public void ResetForPool()
+        {
+            Phase = EnemyLifePhase.Alive;
+            Deadline = 0d;
+            Revision++;
+        }
     }
 }

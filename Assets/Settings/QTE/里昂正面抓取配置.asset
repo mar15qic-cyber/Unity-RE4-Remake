@@ -14,20 +14,28 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   nativeCameras: {fileID: 0}
   useNativeFrontGrab: 0
+  frontGrabKnifeMotions: []
   useNativeRearGrab: 0
   useNativeAssassination: 0
   useNativeGroundFinisher: 0
   groundFinisherDistance: 1.65
   requiredPresses: 8
+  rearHoldSeconds: 1.5
+  rearDrainPerSecond: 0.02
+  rearPushStagger: {fileID: 0}
   inputDuration: 3
   biteDamage: 20
   maximumStartDistance: 2.1
   maximumEnemyFacingAngle: 55
   maximumPlayerFacingAngle: 80
   maximumHeightDifference: 0.35
-  assassinationStartDistance: 2.1
-  assassinationRearAngle: 45
-  assassinationPlayerFacingAngle: 100
+  assassinationStartDistance: 2.25
+  assassinationRearAngle: 85
+  staggerBackstabRearAngle: 95
+  assassinationPlayerFacingAngle: 115
+  assassinationTurnGraceDuration: 0.35
+  assassinationTurnGraceAngleBonus: 20
+  assassinationTurnGraceDistanceBonus: 0.25
   ganadoAssassinationDamage: 9999
   sawmanAssassinationDamage: 85
   assassinationPlayerReleaseNormalizedTime: 0.98
@@ -174,3 +182,5 @@ MonoBehaviour:
     singleShot: 0
     requiresCrawlingEnemy: 0
     requiresRearApproach: 0
+  knifeContactAudio: {fileID: 0}
+  grabEscapeAudio: {fileID: 0}

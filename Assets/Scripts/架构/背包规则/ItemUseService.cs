@@ -8,33 +8,33 @@ using GameArchitecture;
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Game.InventoryRules", "物品使用服务")]
 public sealed class ItemUseService
 {
-    /// <summary>中文含义：已存储物品。寄存动画开始时锁定的物品实例，取消或完成时清空。</summary>
+    /// <summary>寄存动画开始时锁定的物品实例，取消或完成时清空。</summary>
     private GridItem storedItem;
-    /// <summary>中文含义：已存储背包。寄存来源背包模型，回调时核验是否仍为同一运行版本。</summary>
+    /// <summary>寄存来源背包模型，回调时核验是否仍为同一运行版本。</summary>
     private InventoryRulesModel storedInventory;
-    /// <summary>中文含义：已存储定义。寄存开始时的定义引用，防止动画期间实例被替换成其他物品。</summary>
+    /// <summary>寄存开始时的定义引用，防止动画期间实例被替换成其他物品。</summary>
     private ItemData storedDefinition;
-    /// <summary>中文含义：已存储数量。寄存开始时的数量，数量发生变化则拒绝旧来源转移。</summary>
+    /// <summary>寄存开始时的数量，数量发生变化则拒绝旧来源转移。</summary>
     private int storedCount;
-    /// <summary>中文含义：已存储会话版本。寄存开始时的背包运行版本。</summary>
+    /// <summary>寄存开始时的背包运行版本。</summary>
     private int storedSessionVersion;
-    /// <summary>中文含义：已存储场景。寄存开始时的场景标识，跨场景回调不能提交。</summary>
+    /// <summary>寄存开始时的场景标识，跨场景回调不能提交。</summary>
     private int storedScene;
-    /// <summary>中文含义：已存储编号。寄存请求序号；开始与取消均递增，调用方在动画回调中带回。</summary>
+    /// <summary>寄存请求序号；开始与取消均递增，调用方在动画回调中带回。</summary>
     public int StoredId { get; private set; }
-    /// <summary>中文含义：是否等待中已存储。是否仍持有等待寄存的实例，不额外保存另一份等待状态。</summary>
+    /// <summary>是否仍持有等待寄存的实例，不额外保存另一份等待状态。</summary>
     public bool WaitingStored => storedItem != null;
 
-    /// <summary>中文含义：是否提交中间。物品效果提交中的重入保护，Use 的 finally 必定恢复。</summary>
+    /// <summary>物品效果提交中的重入保护，Use 的 finally 必定恢复。</summary>
     private bool commitMiddle;
-    /// <summary>中文含义：使用编号。普通物品使用请求编号序列，由 NewUseId 分配。</summary>
+    /// <summary>普通物品使用请求编号序列，由 NewUseId 分配。</summary>
     private long useId;
-    /// <summary>中文含义：已提交使用编号。最近已提交的使用请求编号，防止重复或旧回调再次消费。</summary>
+    /// <summary>最近已提交的使用请求编号，防止重复或旧回调再次消费。</summary>
     private long committedUseId;
     /// <summary>寄存宿主开始动画前调用；确认来源实例仍属于背包后保存回调所需的来源快照。</summary>
-    /// <param name="inventory">中文含义：背包。来源背包规则模型。</param>
-    /// <param name="itemValue">中文含义：物品值。准备寄存的已持有实例。</param>
-    /// <param name="scene">中文含义：场景。宿主提供的当前场景标识。</param>
+    /// <param name="inventory">来源背包规则模型。</param>
+    /// <param name="itemValue">准备寄存的已持有实例。</param>
+    /// <param name="scene">宿主提供的当前场景标识。</param>
     /// <returns>新寄存编号；已有等待或来源无效时返回零。</returns>
     public int BeginStored(InventoryRulesModel inventory, GridItem itemValue, int scene)
     {
@@ -64,11 +64,11 @@ public sealed class ItemUseService
     }
 
     /// <summary>寄存动画回调入口；先核验编号和来源快照，再清除等待，最后按动作结果向仓库提交原子转移。</summary>
-    /// <param name="id">中文含义：编号。动画开始时 BeginStored 返回的编号。</param>
-    /// <param name="actionSuccess">中文含义：是否动作成功。动作是否正常完成。</param>
-    /// <param name="hostValid">中文含义：宿主是否有效。宿主是否仍允许该次寄存提交。</param>
-    /// <param name="scene">中文含义：场景。回调发生时的场景标识。</param>
-    /// <param name="storage">中文含义：仓库。接收物品的仓库模型，沿用调用方保证有效的契约。</param>
+    /// <param name="id">动画开始时 BeginStored 返回的编号。</param>
+    /// <param name="actionSuccess">动作是否正常完成。</param>
+    /// <param name="hostValid">宿主是否仍允许该次寄存提交。</param>
+    /// <param name="scene">回调发生时的场景标识。</param>
+    /// <param name="storage">接收物品的仓库模型，沿用调用方保证有效的契约。</param>
     /// <returns>0 表示旧回调，1 表示提交成功，-1 表示动作取消，-2 表示来源变化或转移失败。</returns>
     public int CompleteStored(int id, bool actionSuccess, bool hostValid, int scene, StorageRulesModel storage)
     {
@@ -118,10 +118,10 @@ bool sourceValid = hostValid && scene == storedScene && inventory != null;
     }
 
     /// <summary>背包使用链的统一入口；校验请求和对象租用，成功提交效果后记录编号并发布背包反馈。</summary>
-    /// <param name="request">中文含义：请求。本次请求上下文，目标租用版本必须匹配背包运行版本。</param>
-    /// <param name="inventory">中文含义：背包。拥有物品的背包模型。</param>
-    /// <param name="item">中文含义：当前背包网格物品。准备使用的已持有实例。</param>
-    /// <param name="player">中文含义：玩家。已绑定的角色业务接口，不从场景中补找。</param>
+    /// <param name="request">本次请求上下文，目标租用版本必须匹配背包运行版本。</param>
+    /// <param name="inventory">拥有物品的背包模型。</param>
+    /// <param name="item">准备使用的已持有实例。</param>
+    /// <param name="player">已绑定的角色业务接口，不从场景中补找。</param>
     /// <returns>携带提交结论和原因的结果。</returns>
     public ItemUseResult RequestUse(RequestContext request, InventoryRulesModel inventory, GridItem item, IItemUseTarget player)
     {
@@ -166,9 +166,9 @@ RejectionReason reason = RejectionReason.AssetInsufficient;
     }
 
     /// <summary>RequestUse 的内部提交步骤，按物品类别同步执行角色效果和背包消费，finally 释放重入保护。</summary>
-    /// <param name="inventory">中文含义：背包。物品所属背包模型。</param>
-    /// <param name="itemValue">中文含义：物品值。已经核验所属关系的物品实例。</param>
-    /// <param name="player">中文含义：玩家。效果接收方的角色业务接口。</param>
+    /// <param name="inventory">物品所属背包模型。</param>
+    /// <param name="itemValue">已经核验所属关系的物品实例。</param>
+    /// <param name="player">效果接收方的角色业务接口。</param>
     /// <returns>本次是否成功消费物品并提交对应效果。</returns>
     private bool Use(InventoryRulesModel inventory, GridItem itemValue, IItemUseTarget player)
     {

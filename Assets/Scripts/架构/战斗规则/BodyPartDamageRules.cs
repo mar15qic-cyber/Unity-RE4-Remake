@@ -5,7 +5,7 @@
 public static class BodyPartDamageRules
 {
     /// <summary>根据命中盒部位返回既有倍率；未单独配置的部位及未知值沿用基础倍率。</summary>
-    /// <param name="bodyPart">中文含义：身体部位。命中识别链传入的部位枚举。</param>
+    /// <param name="bodyPart">命中识别链传入的部位枚举。</param>
     /// <returns>头部 2，四肢 0.8，其余 1。</returns>
     public static float QueryBodyPartMultiplier(HitboxType bodyPart)
     {

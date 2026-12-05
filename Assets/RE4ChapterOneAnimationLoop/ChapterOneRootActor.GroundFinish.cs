@@ -60,6 +60,18 @@ namespace RE4.ChapterOne
             return Vector3.ProjectOnPlane(right.position - left.position, Vector3.up).normalized;
         }
 
+        internal static Vector3 ReadGroundBodySpineForward(Transform root)
+        {
+            var joints = root.GetComponentsInChildren<Transform>(true);
+            var hip = Array.Find(joints, joint => joint.name == "Hip");
+            var head = Array.Find(joints, joint => joint.name == "Head");
+            if (hip == null || head == null)
+            {
+                return Vector3.zero;
+            }
+            return Vector3.ProjectOnPlane(head.position - hip.position, Vector3.up).normalized;
+        }
+
         internal Vector3 GroundFinishBodyRight()
         {
             if (groundFinishLeft == null || groundFinishRight == null)
