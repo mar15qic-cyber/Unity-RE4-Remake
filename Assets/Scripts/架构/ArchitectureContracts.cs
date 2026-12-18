@@ -217,7 +217,10 @@ namespace GameArchitecture
         PairedActionAction,
         /// <summary>该分类表示“死亡”；由拥有者按对应业务状态解释。</summary>
         [UnityEngine.InspectorName("死亡")]
-        Death
+        Death,
+        /// <summary>投掷物的离手事务。</summary>
+        [UnityEngine.InspectorName("投掷")]
+        Throw
     }
 
     /// <summary>位移凭证携带的来源分类，执行边界据此核对接管权限。</summary>

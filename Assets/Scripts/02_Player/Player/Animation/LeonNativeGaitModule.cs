@@ -169,7 +169,10 @@ internal sealed class LeonNativeGaitModule
         "NativeIdleLookA",
         "NativeIdleLookB",
         "NativeIdleLookD",
-        "NativeIdleBreath"
+        "NativeIdleBreath",
+        "NativeIdleLookC",
+        "NativeIdleBrush",
+        "NativeIdleSway"
     };
 
     private static readonly int[] NativeIdleVariationStates = Array.ConvertAll(NativeIdleVariationNames, Animator.StringToHash);
@@ -204,7 +207,9 @@ internal sealed class LeonNativeGaitModule
     private bool nativeKnifeGait;
     private bool nativeStanceHasInput;
     private float idleVariationWait;
-    private int idleVariationIndex;
+    private int idleVariationIndex = -1;
+    private float continuousIdleTime;
+    private readonly System.Random idleRandom = new System.Random();
     private int playingIdleVariation;
 
     public LeonNativeGaitModule(LeonAnimatorDriver owner)
@@ -307,7 +312,7 @@ internal sealed class LeonNativeGaitModule
         get
         {
             WeaponType weapon = owner.CurrentWeaponType;
-            if (weapon == WeaponType.Rifle)
+            if (weapon is WeaponType.Rifle or WeaponType.SpringfieldM1903 or WeaponType.Stingray)
             {
                 return 1;
             }
@@ -330,6 +335,14 @@ internal sealed class LeonNativeGaitModule
                 return "NativeCqbr";
             }
 
+            if (owner.CurrentWeaponType == WeaponType.RiotGun)
+            {
+                return "NativeRiotGun";
+            }
+            if (owner.CurrentWeaponType == WeaponType.Stingray)
+            {
+                return "NativeStingray";
+            }
             return "NativeW870";
         }
     }
@@ -405,7 +418,7 @@ internal sealed class LeonNativeGaitModule
                 && (!injured || animator.HasState(0, NativeCqbrHurtIdleState));
         }
 
-        if (weapon == WeaponType.Shotgun)
+        if (weapon is WeaponType.Shotgun or WeaponType.SpringfieldM1903 or WeaponType.RiotGun or WeaponType.Stingray)
         {
             return (!crouching || SupportsNativeLongGunCrouch)
                 && owner.SupportsNativeW870Aim
@@ -418,6 +431,12 @@ internal sealed class LeonNativeGaitModule
             return !crouching
                 && owner.SupportsNativeKnifeCarry
                 && animator.HasState(0, NativeIdleState)
+                && (!injured || SupportsNativeInjury);
+        }
+
+        if (ProjectileBase.IsThrowable(weapon))
+        {
+            return !crouching && animator.HasState(0, NativeIdleState)
                 && (!injured || SupportsNativeInjury);
         }
 
@@ -503,6 +522,7 @@ internal sealed class LeonNativeGaitModule
         float changeDirectionDot = Vector3.Dot(NativeGaitDirection, heading.normalized);
         if (nativeStanceHasInput)
         {
+            continuousIdleTime = 0f;
             idleVariationWait = 0f;
             playingIdleVariation = 0;
             Vector3 nextHeading = heading.normalized;
@@ -690,6 +710,7 @@ internal sealed class LeonNativeGaitModule
         walkReverseRemaining = 0f;
         basicRunLean = 0f;
         previousRunForward = false;
+        continuousIdleTime = 0f;
         idleVariationWait = 0f;
         playingIdleVariation = 0;
         nativePhase = NativePhase.Idle;
@@ -752,6 +773,7 @@ internal sealed class LeonNativeGaitModule
         }
 
         ownsNativeGait = false;
+        continuousIdleTime = 0f;
         idleVariationWait = 0f;
         playingIdleVariation = 0;
         requestedNativeState = 0;
@@ -1033,6 +1055,7 @@ internal sealed class LeonNativeGaitModule
         ILeonDriverHost host = owner.OwnerHost;
         bool canPlay = host != null
             && host.CurrentState == LeonState.Idle
+            && (!GameUIManager.HasInstance || !GameUIManager.Instance.IsPlayerInputBlocked)
             && host.IsGrounded
             && !host.IsAiming
             && !host.IsFreeLooking
@@ -1040,8 +1063,15 @@ internal sealed class LeonNativeGaitModule
             && owner.ActiveFullBodyAction == FullBodyActionType.None
             && !nativeCrouching
             && !nativeInjuryPoseActive;
+        LeonController player = host as LeonController;
+        if (canPlay && player != null && EnemyAIManager.HasInstance)
+        {
+            canPlay = !EnemyAIManager.Instance.HasLocalCombatThreat(player);
+        }
+
         if (!canPlay)
         {
+            continuousIdleTime = 0f;
             idleVariationWait = 0f;
             if (playingIdleVariation != 0)
             {
@@ -1052,6 +1082,7 @@ internal sealed class LeonNativeGaitModule
             return;
         }
 
+        continuousIdleTime += Time.fixedDeltaTime;
         Animator animator = owner.Animator;
         if (playingIdleVariation != 0)
         {
@@ -1075,8 +1106,31 @@ internal sealed class LeonNativeGaitModule
         }
 
         idleVariationWait = 0f;
-        int next = NativeIdleVariationStates[idleVariationIndex];
-        idleVariationIndex = (idleVariationIndex + 1) % NativeIdleVariationStates.Length;
+        int count = 5;
+        if (continuousIdleTime >= 15f)
+        {
+            count = 6;
+        }
+
+        int choice;
+        if (continuousIdleTime >= 30f && idleVariationIndex != 6 && idleRandom.Next(5) == 0)
+        {
+            choice = 6;
+        }
+        else if (idleVariationIndex >= 0 && idleVariationIndex < count)
+        {
+            choice = idleRandom.Next(count - 1);
+            if (choice >= idleVariationIndex)
+            {
+                choice++;
+            }
+        }
+        else
+        {
+            choice = idleRandom.Next(count);
+        }
+        idleVariationIndex = choice;
+        int next = NativeIdleVariationStates[choice];
         if (animator.HasState(0, next))
         {
             playingIdleVariation = next;
@@ -1333,7 +1387,9 @@ internal sealed class LeonNativeGaitModule
             return true;
         }
 
-        if (hash == Animator.StringToHash("NativeW870CrouchLoop"))
+        if (hash == Animator.StringToHash("NativeW870CrouchLoop")
+            || hash == Animator.StringToHash("NativeRiotGunCrouchLoop")
+            || hash == Animator.StringToHash("NativeStingrayCrouchLoop"))
         {
             pace = NativePace.Crouch;
             return true;
@@ -1567,7 +1623,7 @@ internal sealed class LeonNativeGaitModule
 
     private static int[] BuildLongGunCrouchHashes()
     {
-        string[] prefixes = { "NativeCqbr", "NativeW870" };
+        string[] prefixes = { "NativeCqbr", "NativeW870", "NativeRiotGun", "NativeStingray" };
         string[] suffixes =
         {
             "CrouchIdle",

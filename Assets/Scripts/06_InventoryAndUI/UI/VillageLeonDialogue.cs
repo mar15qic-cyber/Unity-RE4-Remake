@@ -415,8 +415,8 @@ public sealed class VillageLeonDialogue : MonoBehaviour
         subtitle.supportRichText = false;
         subtitle.raycastTarget = false;
         RectTransform rect = subtitle.rectTransform;
-        rect.anchorMin = new Vector2(.08f, .058f);
-        rect.anchorMax = new Vector2(.92f, .058f);
+        rect.anchorMin = new Vector2(.08f, .085f);
+        rect.anchorMax = new Vector2(.92f, .085f);
         rect.pivot = new Vector2(.5f, 0f);
         rect.sizeDelta = new Vector2(0f, 106f);
         rect.anchoredPosition = Vector2.zero;

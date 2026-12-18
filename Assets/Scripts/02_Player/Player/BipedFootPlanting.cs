@@ -72,6 +72,8 @@ public sealed partial class BipedFootPlanting : MonoBehaviour
     [UnityEngine.Serialization.FormerlySerializedAs("行进稳脚")]
     [UnityEngine.InspectorName("行进稳脚")]
     public bool movingStableFeet;
+    [SerializeField, Tooltip("开发模式绘制连续支撑期间解算后的白色足底轨迹")]
+    private bool showSupportTrace;
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Assembly-CSharp", "双足贴地+足")]
     private sealed class FootState
     {
@@ -136,6 +138,7 @@ public sealed partial class BipedFootPlanting : MonoBehaviour
         [UnityEngine.Serialization.FormerlySerializedAs("有已解鞋底")]
         [UnityEngine.InspectorName("有已解鞋底")]
         public bool hasHasSolveSole;
+        public int lastSupportFrame = -1;
         [UnityEngine.Serialization.FormerlySerializedAs("上次地高")]
         [UnityEngine.InspectorName("上次地高")]
         public float lastGroundHeight;
@@ -350,6 +353,7 @@ public sealed partial class BipedFootPlanting : MonoBehaviour
         }
 
         footPosition.lockValue = footPosition.hasSoleHistory = footPosition.hasHasSolveSole = false;
+        footPosition.lastSupportFrame = -1;
         footPosition.firmFooting = footPosition.waitingSwing = footPosition.hasStepRelative = false;
         footPosition.animationHoldTime = footPosition.lastBackMoveSpeed = 0f;
         footPosition.supportBlend = 0f;
@@ -916,7 +920,16 @@ public sealed partial class BipedFootPlanting : MonoBehaviour
             footPosition.previousFrameKneeBend = currentKneeBend;
         }
 
-        footPosition.hasSolveSole = footPosition.FootPosition.TransformPoint(footPosition.sole);
+        Vector3 solvedSole = footPosition.FootPosition.TransformPoint(footPosition.sole);
+        if (showSupportTrace && Debug.isDebugBuild && (footPosition.lockValue || footPosition.firmFooting))
+        {
+            if (footPosition.hasHasSolveSole && footPosition.lastSupportFrame == Time.frameCount - 1)
+            {
+                Debug.DrawLine(footPosition.hasSolveSole, solvedSole, Color.white, 2f);
+            }
+            footPosition.lastSupportFrame = Time.frameCount;
+        }
+        footPosition.hasSolveSole = solvedSole;
         footPosition.hasHasSolveSole = true;
     }
 

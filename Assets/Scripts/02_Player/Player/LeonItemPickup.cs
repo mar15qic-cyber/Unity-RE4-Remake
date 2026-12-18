@@ -583,7 +583,8 @@ public sealed class LeonItemPickup : MonoBehaviour
         }
 
         WeaponType weapon = player.currentWeapon;
-        bool isLongGun = weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        bool isLongGun = weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun
+            || weapon == WeaponType.SpringfieldM1903 || weapon == WeaponType.RiotGun || weapon == WeaponType.Stingray;
 
         if (rightScapula != null)
         {
@@ -676,7 +677,10 @@ public sealed class LeonItemPickup : MonoBehaviour
                 DiscardBufferedInput();
             }
             Finish();
-            bool openedInspection = inspection != null && ItemInspectionUI.HasInstance && ItemInspectionUI.Instance.Show(inspection);
+            bool openedInspection = !GameArchitecture.GameModeLaunchContext.IsMercenariesMode
+                && inspection != null
+                && ItemInspectionUI.HasInstance
+                && ItemInspectionUI.Instance.Show(inspection);
             if (collected && inputBridge != null)
             {
                 if (openedInspection)

@@ -42,6 +42,9 @@ public class LeonAnimatorDriver : MonoBehaviour
     [Header("引用")]
     [SerializeField]
     private Animator animator;
+    [Tooltip("开启后在控制台输出动画器契约通过日志")]
+    [SerializeField]
+    private bool enableDebugLog;
     private KnifeCombatModule knifeModule;
     /// <summary>宿主状态契约（保留原字段名兼容测试注入）。</summary>
     private ILeonDriverHost ownerController;
@@ -57,6 +60,7 @@ public class LeonAnimatorDriver : MonoBehaviour
     internal bool OwnsKnifeLocomotionFootsteps => knifePoseActive && knifeModule != null && knifeModule.Active;
     private long knifeHitBlendInstance;
     private bool knifePoseActive;
+    private bool slashRecoveryPose;
     private bool knifePoseExiting;
     private int knifeMovementMode;
     private const int KnifeGuardTurnLeftMode = 7;
@@ -81,6 +85,184 @@ public class LeonAnimatorDriver : MonoBehaviour
     private static readonly int HashHorAimAngle = Animator.StringToHash("HorAimAngle");
     private static readonly int HashVerAimAngle = Animator.StringToHash("VerAimAngle");
     private static readonly int HashWeaponType = Animator.StringToHash("WeaponType");
+    private int throwablePoseLayer = -1;
+    private float throwablePoseWeight;
+    internal float ThrowablePoseWeight => throwablePoseWeight;
+    private static readonly int throwHeightHash = Animator.StringToHash("ThrowHeight");
+    private static readonly int lowThrowHash = Animator.StringToHash("Throwable_ThrowDown");
+    private const int lowThrowAction = 64;
+    private LeonWeaponHandler throwableHandler;
+    private bool supportsLowThrow;
+    private bool supportsDeathVariants;
+    private bool supportsReloadSpeedMultiplier;
+    private static readonly int HashReloadSpeedMultiplier = Animator.StringToHash("ReloadSpeedMultiplier");
+
+    // 只覆盖投掷物的腿部动作，角色位移仍由移动组件提交。
+    private int throwableLegLayer = -1;
+    private int throwableLegState;
+    private int throwableLastSector;
+    private float throwableLegWeight;
+    private float throwableLastYaw;
+    private bool throwableFacingValid;
+    private bool throwableWalking;
+    private static readonly int[] throwableStarts = BuildThrowableStates("Start", 8);
+    private static readonly int[] throwableStops = BuildThrowableStates("Stop", 4);
+    private static readonly int throwableStride = Animator.StringToHash("Throwable Legs.Stride");
+    private static readonly int throwableLeft = Animator.StringToHash("Throwable Legs.TurnLeft");
+    private static readonly int throwableRight = Animator.StringToHash("Throwable Legs.TurnRight");
+
+    private static int[] BuildThrowableStates(string stem, int count)
+    {
+        int[] hashes = new int[count];
+        for (int i = 0; i < count; i++)
+        {
+            hashes[i] = Animator.StringToHash("Throwable Legs." + stem + i);
+        }
+        return hashes;
+    }
+
+    private void ResetThrowableLegs()
+    {
+        if (animator != null && throwableLegLayer >= 0 && throwableLegLayer < animator.layerCount
+            && animator.GetLayerName(throwableLegLayer) == "Throwable Legs")
+        {
+            animator.SetLayerWeight(throwableLegLayer, 0f);
+        }
+        throwableLegLayer = -1;
+        throwableLegState = 0;
+        throwableLegWeight = 0f;
+        throwableFacingValid = false;
+        throwableWalking = false;
+    }
+
+    private void UpdateThrowableLegs(float pose)
+    {
+        if (pose <= 0f || !currentAiming || injuredLayerActive || animator.GetBool(HashSprint)
+            || activeFullBodyAction != FullBodyActionType.None || traversalLandingBasePoseLocked)
+        {
+            if (throwableLegLayer >= 0)
+            {
+                ResetThrowableLegs();
+            }
+            return;
+        }
+        if (throwableLegLayer < 0)
+        {
+            throwableLegLayer = animator.GetLayerIndex("Throwable Legs");
+            if (throwableLegLayer < 0 || !animator.HasState(throwableLegLayer, throwableStride))
+            {
+                throwableLegLayer = -1;
+                return;
+            }
+        }
+        float dt = Time.deltaTime;
+        if (dt <= 0f)
+        {
+            return;
+        }
+        float yaw = transform.eulerAngles.y;
+        float turn = 0f;
+        if (throwableFacingValid)
+        {
+            turn = Mathf.DeltaAngle(throwableLastYaw, yaw);
+        }
+        throwableLastYaw = yaw;
+        throwableFacingValid = true;
+        Vector2 move = new Vector2(animator.GetFloat(HashHorizontal), animator.GetFloat(HashVertical));
+        bool walking = move.sqrMagnitude > 0.01f;
+        int next = 0;
+        if (walking)
+        {
+            int sector = (Mathf.RoundToInt(Mathf.Atan2(-move.x, move.y) * Mathf.Rad2Deg / 45f) + 8) % 8;
+            int start = sector;
+            if (sector == 1 || sector == 5)
+            {
+                if (Mathf.Abs(move.x) > Mathf.Abs(move.y))
+                {
+                    start++;
+                }
+            }
+            else if (sector == 2 || sector == 3)
+            {
+                start = 3;
+            }
+            else if (sector == 6 || sector == 7)
+            {
+                start = 7;
+            }
+            if (!throwableWalking)
+            {
+                next = throwableStarts[start];
+            }
+            else if (sector != throwableLastSector)
+            {
+                next = throwableStride;
+            }
+            throwableLastSector = sector;
+        }
+        else if (throwableWalking)
+        {
+            next = throwableStops[((throwableLastSector + 1) / 2) % 4];
+        }
+        else if (Mathf.Abs(turn) > Mathf.Max(.12f, dt * 10f))
+        {
+            next = throwableRight;
+            if (turn < 0f)
+            {
+                next = throwableLeft;
+            }
+        }
+        throwableWalking = walking;
+        if (next != 0 && next != throwableLegState)
+        {
+            animator.CrossFadeInFixedTime(next, .1f, throwableLegLayer, 0f);
+            throwableLegState = next;
+        }
+        var state = animator.GetCurrentAnimatorStateInfo(throwableLegLayer);
+        if (state.fullPathHash == throwableStride && !animator.IsInTransition(throwableLegLayer) && walking)
+        {
+            throwableLegState = throwableStride;
+        }
+        bool stopping = !walking && System.Array.IndexOf(throwableStops, throwableLegState) >= 0
+            && (animator.IsInTransition(throwableLegLayer) || state.normalizedTime < .9f);
+        float target = 0f;
+        if (walking || stopping || next != 0)
+        {
+            target = pose;
+        }
+        throwableLegWeight = Mathf.MoveTowards(throwableLegWeight, target, dt * 10f);
+        animator.SetLayerWeight(throwableLegLayer, Mathf.Min(throwableLegWeight, pose));
+        if (throwableLegWeight <= 0f)
+        {
+            throwableLegState = 0;
+        }
+    }
+
+    private void UpdateThrowablePose()
+    {
+        if (throwablePoseLayer < 0)
+        {
+            throwablePoseLayer = animator.GetLayerIndex("Throwable Pose");
+            if (throwablePoseLayer < 0)
+            {
+                return;
+            }
+        }
+
+        float target = 0f;
+        if (ProjectileBase.IsThrowable(currentWeaponType) && !isCrouching)
+        {
+            target = 1f - Mathf.Max(animator.GetLayerWeight(LayerWeaponAction), animator.GetLayerWeight(LayerFullBodyAction));
+        }
+
+        throwablePoseWeight = Mathf.MoveTowards(throwablePoseWeight, target, Time.deltaTime * 10f);
+        animator.SetLayerWeight(throwablePoseLayer, throwablePoseWeight);
+        if (supportsLowThrow && throwableHandler != null && target > 0f)
+        {
+            animator.SetFloat(throwHeightHash, throwableHandler.ThrowHeight, 0.09f, Time.deltaTime);
+        }
+        UpdateThrowableLegs(target);
+    }
     private static readonly int HashFire = Animator.StringToHash("Fire");
     private static readonly int HashWeaponAction = Animator.StringToHash("WeaponAction");
     private static readonly int HashFullBodyAction = Animator.StringToHash("FullBodyAction");
@@ -97,6 +279,8 @@ public class LeonAnimatorDriver : MonoBehaviour
     private static readonly int HashFullBodyEmpty = Animator.StringToHash("Empty");
     private static readonly int HashFullBodyHit = Animator.StringToHash("Hit");
     private static readonly int HashFullBodyDeath = Animator.StringToHash("Death");
+    private static readonly int HashDeathVariant = Animator.StringToHash("DeathVariant");
+    private float ordinaryDeathStart;
     private static readonly int HashFullBodyQTEEnter = Animator.StringToHash("QTEEnter");
     private static readonly int HashFullBodyRightCutKick = Animator.StringToHash("QTERightCutKick");
     internal const string WoodenBoxKickStateName = "NativeWoodenBoxKick";
@@ -651,6 +835,15 @@ public class LeonAnimatorDriver : MonoBehaviour
     internal bool NativeW870OwnsAimArms => W870AimModule.NativeW870OwnsAimArms;
     internal bool NativeW870ShotActive => W870AimModule.NativeW870ShotActive;
     internal bool NativeW870FireCycleActive => W870AimModule.NativeW870FireCycleActive;
+    internal bool TryReadSpringfieldBolt(out float progress)
+    {
+        return W870AimModule.TryReadSpringfieldBolt(out progress);
+    }
+
+    internal bool TryReadSpringfieldWeaponAction(out WeaponActionType action, out W870ReloadStage reloadStage, out float progress)
+    {
+        return WeaponActionModule.TryReadSpringfieldWeaponAction(out action, out reloadStage, out progress);
+    }
     internal bool NativeW870BlocksFire => W870AimModule.NativeW870BlocksFire;
     internal float NativeW870AimCorrectionWeight => W870AimModule.NativeW870AimCorrectionWeight;
     internal bool TryReadW870ShotPumpPhase(out float phase) => W870AimModule.TryReadW870ShotPumpPhase(out phase);
@@ -665,6 +858,12 @@ public class LeonAnimatorDriver : MonoBehaviour
     internal bool NativeW870ReloadActive => WeaponActionModule.NativeW870ReloadActive;
     internal bool SupportsNativeW870Switch => WeaponActionModule.SupportsNativeW870Switch;
     internal bool NativeCqbrReloadActive => WeaponActionModule.NativeCqbrReloadActive;
+    internal bool StingrayReloadActive => WeaponActionModule.StingrayReloadActive;
+
+    internal bool HasDedicatedSwitchPair(WeaponType weapon)
+    {
+        return WeaponActionModule.HasDedicatedSwitchPair(weapon);
+    }
     internal bool UsesNativeReloadLayerFade => WeaponActionModule.UsesNativeReloadLayerFade;
     internal bool PreservesNativeReloadGait => WeaponActionModule.PreservesNativeReloadGait;
     internal bool IsNativePistolSwitchPlaying() => WeaponActionModule.IsNativePistolSwitchPlaying();
@@ -690,6 +889,7 @@ public class LeonAnimatorDriver : MonoBehaviour
     void Start()
     {
         knifeModule = GetComponent<KnifeCombatModule>();
+        throwableHandler = GetComponent<LeonWeaponHandler>();
         ownerController = GetComponent<ILeonDriverHost>();
         if (animator == null)
         {
@@ -718,7 +918,9 @@ public class LeonAnimatorDriver : MonoBehaviour
             return false;
         }
 
-        if (initialWeaponType != WeaponType.Pistol && initialWeaponType != WeaponType.Rifle && initialWeaponType != WeaponType.Shotgun && initialWeaponType != WeaponType.Knife)
+        if (initialWeaponType != WeaponType.Pistol && initialWeaponType != WeaponType.Rifle && initialWeaponType != WeaponType.Shotgun
+            && initialWeaponType != WeaponType.SpringfieldM1903 && initialWeaponType != WeaponType.RiotGun
+            && initialWeaponType != WeaponType.Stingray && initialWeaponType != WeaponType.Knife)
         {
             return false;
         }
@@ -732,6 +934,7 @@ public class LeonAnimatorDriver : MonoBehaviour
         currentWeaponType = initialWeaponType;
         isCrouching = false;
         currentAiming = false;
+        ResetThrowableLegs();
         longGunCrouchLayerExitPending = false;
         animator.SetLayerWeight(LayerRifleCrouch, 0f);
         longGunCrouchLayerWeight = 0f;
@@ -796,8 +999,14 @@ public class LeonAnimatorDriver : MonoBehaviour
             return;
         }
 
+        if (supportsReloadSpeedMultiplier)
+        {
+            animator.SetFloat(HashReloadSpeedMultiplier, DamageResolutionModule.ActiveReloadSpeedMultiplier);
+        }
+
         UpdateWeaponActionLayerWeight();
         UpdateFullBodyLayerWeight();
+        UpdateThrowablePose();
         UpdateHitRecoveryLayers();
         UpdateInjuredLayerWeight();
         UpdateInjuredLowerLayerWeight();
@@ -1548,7 +1757,8 @@ public class LeonAnimatorDriver : MonoBehaviour
         }
 
         callReceiver14.SetFloat(argumentValue13, selectedValue12);
-        if (aiming && !currentAiming && !UsesNativePistolAim && animator.HasState(LayerAim, aimPoseHash))
+        if (aiming && !currentAiming && !UsesNativePistolAim && !ProjectileBase.IsThrowable(currentWeaponType)
+            && animator.HasState(LayerAim, aimPoseHash))
         {
             // 角度素材包含从平视转向目标的一秒过程；偏移层直接采样末端姿态。
             // 仅定位瞄准层，不跳过基础动作、收枪、掏枪或其他动作层。
@@ -1570,7 +1780,8 @@ public class LeonAnimatorDriver : MonoBehaviour
 
         compatibilityAimLayerWeight = Mathf.Clamp01(weight);
         float layerWeight = compatibilityAimLayerWeight;
-        if (CqbrAimModule.CanDriveNativeCqbrAim || NativeCqbrOwnsAimArms || W870AimModule.CanDriveNativeW870Aim || NativeW870OwnsAimArms
+        if (ProjectileBase.IsThrowable(currentWeaponType) || CqbrAimModule.CanDriveNativeCqbrAim || NativeCqbrOwnsAimArms
+            || W870AimModule.CanDriveNativeW870Aim || NativeW870OwnsAimArms
             || NativePistolOwnsAimArms || (currentAiming && UsesNativePistolAim))
         {
             layerWeight = 0f;
@@ -1675,6 +1886,20 @@ public class LeonAnimatorDriver : MonoBehaviour
             case WeaponType.Shotgun:
                 value = 3f;
                 break;
+            case WeaponType.RiotGun:
+                value = 8f;
+                break;
+            case WeaponType.Stingray:
+                value = 9f;
+                break;
+            case WeaponType.SpringfieldM1903:
+                value = 1f;
+                break;
+            case WeaponType.FragGrenade:
+            case WeaponType.HeavyGrenade:
+            case WeaponType.FlashGrenade:
+                value = 6f;
+                break;
             default:
                 Debug.LogWarning("[LeonAnimatorDriver] 不支持的武器类型: " + type + "，已拒绝写入");
                 return false;
@@ -1768,7 +1993,8 @@ public class LeonAnimatorDriver : MonoBehaviour
 
     private static bool IsLongGun(WeaponType type)
     {
-        return type == WeaponType.Rifle || type == WeaponType.Shotgun;
+        return type is WeaponType.Rifle or WeaponType.Shotgun or WeaponType.SpringfieldM1903
+            or WeaponType.RiotGun or WeaponType.Stingray;
     }
 
     public void BeginWeaponAction(WeaponActionType actionType)
@@ -1790,7 +2016,42 @@ public class LeonAnimatorDriver : MonoBehaviour
             animator.SetFloat(LeonNativeWeaponActionModule.HolsterSourceWeaponHash, animator.GetFloat(HashWeaponType));
         }
         BlendWeaponActionLayerTo(1f);
-        animator.SetInteger(HashWeaponAction, WeaponActionModule.ResolveWeaponActionParameter(actionType));
+        int action = WeaponActionModule.ResolveWeaponActionParameter(actionType);
+        if (actionType == WeaponActionType.Throw && supportsLowThrow
+            && throwableHandler != null && throwableHandler.UseLowThrow)
+        {
+            action = lowThrowAction;
+        }
+        animator.SetInteger(HashWeaponAction, action);
+    }
+
+    internal void ExitReloadForQuickSelect()
+    {
+        if (animator == null || !IsValid)
+        {
+            return;
+        }
+        // 先交还换弹层，再允许下一次收枪命令。仅降权会让当前状态继续停在换弹尾帧。
+        animator.SetInteger(HashWeaponAction, 0);
+        animator.CrossFadeInFixedTime(weaponActionEmptyState, 0.12f, LayerWeaponAction, 0f);
+        BlendWeaponActionLayerTo(0f);
+    }
+
+    internal bool IsQuickSelectLayerReady()
+    {
+        return animator != null && IsValid && !animator.IsInTransition(LayerWeaponAction)
+            && animator.GetCurrentAnimatorStateInfo(LayerWeaponAction).shortNameHash == Animator.StringToHash("Empty");
+    }
+
+    internal void ExitInterruptedThrowableSwitch()
+    {
+        if (animator == null || !IsValid)
+        {
+            return;
+        }
+
+        animator.SetInteger(HashWeaponAction, 0);
+        BlendWeaponActionLayerTo(0f);
     }
 
     public void EndWeaponAction()
@@ -1844,9 +2105,11 @@ public class LeonAnimatorDriver : MonoBehaviour
     private int hitUpperLayer = -1;
     private float hitUpperLayerWeight;
     private bool hitHandedOff;
+    private float lightHitMoveStartFrame = -1f;
     private LeonHitDirection hitDirectionForRecovery;
     private readonly System.Collections.Generic.List<AnimatorClipInfo> hitLayerClipInfos = new System.Collections.Generic.List<AnimatorClipInfo>(2);
     internal bool HitMovementReleased { get; private set; }
+    internal bool IsLightHitPose { get; private set; }
     // 分层回收时，全身层只保留下肢的剩余权重。动作退出按上身仍在播放的权重结算。
     private float VisibleFullBodyWeight
     {
@@ -1897,6 +2160,10 @@ public class LeonAnimatorDriver : MonoBehaviour
             {
                 animator.SetLayerWeight(hitUpperLayer, 0f);
             }
+            if (activeFullBodyAction != FullBodyActionType.Hit && hitUpperLayerWeight <= 0f)
+            {
+                IsLightHitPose = false;
+            }
             HitMovementReleased = false;
             hitHandedOff = false;
             return;
@@ -1934,7 +2201,7 @@ public class LeonAnimatorDriver : MonoBehaviour
         {
             return;
         }
-        if (!hitHandedOff)
+        if (!IsLightHitPose && !hitHandedOff)
         {
             animator.Play("HitRecovery", hitUpperLayer, state.normalizedTime);
             hitHandedOff = true;
@@ -1963,6 +2230,27 @@ public class LeonAnimatorDriver : MonoBehaviour
             }
         }
 
+        if (IsLightHitPose)
+        {
+            // 上身遮罩包含骨盆。站定时保留原片的压低、分腿和起身，不让待机双腿提前接管。
+            // 移动许可仍按原帧开放，实际迈步时才让骨盆和双腿一起过渡到步态。
+            if (!HitMovementReleased || activeFullBodyAction != FullBodyActionType.Hit)
+            {
+                return;
+            }
+            if (lightHitMoveStartFrame < 0f)
+            {
+                if (ownerController == null || ownerController.MoveInput.sqrMagnitude <= .0025f)
+                {
+                    return;
+                }
+                lightHitMoveStartFrame = frame;
+            }
+            float progress = (frame - lightHitMoveStartFrame) / splitFrames;
+            actionLayerWeights.BlendLightHitToMovement(animator, LayerFullBodyAction, progress);
+            return;
+        }
+
         float lower = 1f - Mathf.SmoothStep(0f, 1f, (frame - handoffStartFrame) / splitFrames);
         // 保持 Hit 状态的时钟运转，退出事件仍由同一个动作事务接收。
         hitUpperLayerWeight = actionLayerWeights.CaptureHitHandoffWeight(animator, LayerFullBodyAction, lower, hitUpperLayer);
@@ -1982,6 +2270,13 @@ public class LeonAnimatorDriver : MonoBehaviour
 
         hitUpperLayer = animator.GetLayerIndex("Native Hit Upper");
         HitMovementReleased = false;
+        IsLightHitPose = hitIntensity == LeonHitIntensity.Light;
+        lightHitMoveStartFrame = -1f;
+        if (IsLightHitPose && hitUpperLayer >= 0)
+        {
+            hitUpperLayerWeight = 0f;
+            animator.SetLayerWeight(hitUpperLayer, 0f);
+        }
         hitDirectionForRecovery = hitDirection;
         hitHandedOff = false;
         animator.SetFloat(HashHitDir, (float)hitDirection);
@@ -2132,6 +2427,9 @@ public class LeonAnimatorDriver : MonoBehaviour
                 knifeGuardTurnMode = 0;
             }
 
+            slashRecoveryPose = clip.action == GameArchitecture.KnifeAction.PrimarySlashRecovery ||
+                clip.action == GameArchitecture.KnifeAction.BackslashRecovery ||
+                clip.action == GameArchitecture.KnifeAction.ThirdSlashRecovery;
             knifePoseActive = true;
             knifePoseExiting = false;
             // 独立采样器负责完整姿态。底层保留正常枪械求值，供退出时连续衔接。
@@ -2183,7 +2481,13 @@ public class LeonAnimatorDriver : MonoBehaviour
 
         if (knifePoseSampler != null)
         {
-            knifePoseSampler.BeginBlend(knifePoseExitBlendDuration, 0);
+            float duration = knifePoseExitBlendDuration;
+            if (slashRecoveryPose)
+            {
+                // 待机层在全身动作释放后重新求值，保留收刀余势跨过这一段。
+                duration = Mathf.Max(duration, .34f);
+            }
+            knifePoseSampler.BeginBlend(duration, 0);
             knifePoseExiting = true;
         }
 
@@ -2323,6 +2627,7 @@ public class LeonAnimatorDriver : MonoBehaviour
 
                 float lowerBodySettle = 0f;
                 float standingGuardRelease = -1f;
+                bool steadySlashHips = false;
                 float poseWeight = 1f;
                 if (action.action == GameArchitecture.KnifeAction.LowerGuard && !knifeModule.IsFinishingThrust)
                 {
@@ -2333,6 +2638,16 @@ public class LeonAnimatorDriver : MonoBehaviour
                         standingGuardRelease = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .96f, progress));
                     }
                 }
+                else if (mode == 0 && (action.action == GameArchitecture.KnifeAction.PrimarySlashRecovery ||
+                    action.action == GameArchitecture.KnifeAction.BackslashRecovery ||
+                    action.action == GameArchitecture.KnifeAction.ThirdSlashRecovery))
+                {
+                    steadySlashHips = true;
+                    // 原地横挥的收刀片段带横向踏步。下盘从最后一帧挥击连续回到实时待机。
+                    float progress = Mathf.Clamp01((float)knifeModule.CurrentActionTime / Mathf.Max(.01f, (float)action.timing.duration));
+                    standingGuardRelease = Mathf.SmoothStep(0f, .9f, progress);
+                    poseWeight = 1f - Mathf.SmoothStep(0f, .82f, Mathf.InverseLerp(.12f, 1f, progress));
+                }
                 else if (mode == 0 && !action.sourceClip.humanMotion && action.action == GameArchitecture.KnifeAction.ThrustRecovery)
                 {
                     // 在收招尾段先把站姿交回基础层，再让接地系统恢复。
@@ -2341,7 +2656,8 @@ public class LeonAnimatorDriver : MonoBehaviour
                     lowerBodySettle = Mathf.SmoothStep(0f, 1f, progress);
                 }
                 knifePoseSampler.Apply(poseDelta, lowerBodySettle, poseWeight, standingGuardRelease: standingGuardRelease,
-                    guardTurning: guardTurn != null, guardStanding: guardStanding && ownerController.MoveInput.sqrMagnitude <= .01f);
+                    guardTurning: guardTurn != null, guardStanding: guardStanding && ownerController.MoveInput.sqrMagnitude <= .01f,
+                    steadySlashHips: steadySlashHips);
                 if (knifeFootsteps == null)
                 {
                     TryGetComponent(out knifeFootsteps);
@@ -2491,6 +2807,7 @@ public class LeonAnimatorDriver : MonoBehaviour
 
     private void OnDisable()
     {
+        ResetThrowableLegs();
         CancelNormalDoorPass(true);
         SetLegacyParryHitStop(false);
         releasedThrustPose = false;
@@ -3101,6 +3418,57 @@ public class LeonAnimatorDriver : MonoBehaviour
         return false;
     }
 
+    internal void PrepareOrdinaryDeath(LeonHitDirection direction, LeonHitIntensity intensity, bool crouching)
+    {
+        ordinaryDeathStart = 0f;
+        if (!IsValid || animator == null)
+        {
+            return;
+        }
+
+        if (!supportsDeathVariants)
+        {
+            return;
+        }
+
+        // 使用致死帧实际髋高，避免倒地或蹲姿先回到完整站姿。
+        Transform hip = AnimatorBoneBindings.Resolve(animator, HumanBodyBones.Hips);
+        float height = 1f;
+        if (hip != null)
+        {
+            height = transform.InverseTransformPoint(hip.position).y;
+        }
+
+        float variant = 0f;
+        if (height < 0.42f)
+        {
+            variant = 1f;
+            ordinaryDeathStart = 0.5f;
+        }
+        else if (crouching || height < 0.72f)
+        {
+            variant = 1f;
+            ordinaryDeathStart = 0.42f;
+        }
+        else if (intensity == LeonHitIntensity.Medium)
+        {
+            variant = 4f;
+        }
+        else if (direction == LeonHitDirection.Center)
+        {
+            variant = 1f;
+        }
+        else if (direction == LeonHitDirection.Left)
+        {
+            variant = 2f;
+        }
+        else if (direction == LeonHitDirection.Right)
+        {
+            variant = 3f;
+        }
+        animator.SetFloat(HashDeathVariant, variant);
+    }
+
     public void EnterDeath()
     {
         if (animator == null || !IsValid)
@@ -3113,6 +3481,7 @@ public class LeonAnimatorDriver : MonoBehaviour
         // 死亡优先级最高：清除待处理受伤切换并立即归零两个受伤层
         ResetInjuredLayerState();
         currentAiming = false;
+        ResetThrowableLegs();
         actionLayerWeights.ClearWeaponLayerBlendForDeath();
         traversalLandingBasePoseLocked = false;
         activeFullBodyAction = FullBodyActionType.Death;
@@ -3123,13 +3492,18 @@ public class LeonAnimatorDriver : MonoBehaviour
         if (currentFullBodyWeight > 0.01f && currentFullBodyState.shortNameHash != HashFullBodyEmpty)
         {
             // 覆盖层已有有效姿态时保留当前输出，让控制器自然混入死亡。
+            if (ordinaryDeathStart > 0f)
+            {
+                animator.Play(HashFullBodyDeath, LayerFullBodyAction, ordinaryDeathStart);
+            }
             actionLayerWeights.BeginDeathFullBodyBlend(currentFullBodyWeight);
         }
         else
         {
             // 从空覆盖层死亡时，先在零权重下进入并求值死亡状态。
-            PrepareFullBodyLayerEntry(HashFullBodyDeath);
+            PrepareFullBodyLayerEntry(HashFullBodyDeath, ordinaryDeathStart);
         }
+        ordinaryDeathStart = 0f;
 
         animator.SetFloat(HashAim, 0f);
         animator.SetLayerWeight(LayerAim, 0f);
@@ -3207,6 +3581,28 @@ public class LeonAnimatorDriver : MonoBehaviour
         };
         var ps = animator.parameters;
         int expectedParameterCount = required.Length;
+        supportsDeathVariants = System.Array.Exists(ps, parameter => parameter.nameHash == HashDeathVariant);
+        if (supportsDeathVariants)
+        {
+            expectedParameterCount++;
+            if (!System.Array.Exists(ps, parameter => parameter.nameHash == HashDeathVariant
+                && parameter.type == AnimatorControllerParameterType.Float))
+            {
+                Debug.LogError("[LeonAnimatorDriver] 普通死亡变体需要浮点参数 DeathVariant");
+                return validationResult = false;
+            }
+        }
+        supportsLowThrow = animator.HasState(LayerWeaponAction, lowThrowHash);
+        if (supportsLowThrow)
+        {
+            expectedParameterCount++;
+            if (!System.Array.Exists(ps, parameter => parameter.nameHash == throwHeightHash
+                && parameter.type == AnimatorControllerParameterType.Float))
+            {
+                Debug.LogError("[LeonAnimatorDriver] 低抛状态缺少浮点参数 ThrowHeight");
+                return validationResult = false;
+            }
+        }
         if (WeaponActionModule.HasNativeW870SwitchStates)
         {
             expectedParameterCount++;
@@ -3229,6 +3625,12 @@ public class LeonAnimatorDriver : MonoBehaviour
         }
         if (System.Array.Exists(ps, parameter => parameter.nameHash == HashHitIntensity
             && parameter.type == AnimatorControllerParameterType.Float))
+        {
+            expectedParameterCount++;
+        }
+        supportsReloadSpeedMultiplier = System.Array.Exists(ps, parameter => parameter.nameHash == HashReloadSpeedMultiplier
+            && parameter.type == AnimatorControllerParameterType.Float);
+        if (supportsReloadSpeedMultiplier)
         {
             expectedParameterCount++;
         }
@@ -3303,7 +3705,7 @@ public class LeonAnimatorDriver : MonoBehaviour
             ok = false;
         }
 
-        if (ok)
+        if (ok && enableDebugLog)
         {
             Debug.Log("[LeonAnimatorDriver] 契约验证通过");
         }

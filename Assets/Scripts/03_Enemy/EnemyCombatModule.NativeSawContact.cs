@@ -82,7 +82,10 @@ public sealed partial class EnemyCombatModule
 
         float clipTime = Mathf.Clamp01(state.normalizedTime) * activeClip.length;
         float frame = clipTime * frameRate;
-        UpdateChainsawWarning(frame, Mathf.RoundToInt(windows[0].StartFrame));
+        if (rearAssistSession == 0)
+        {
+            UpdateChainsawWarning(frame, Mathf.RoundToInt(windows[0].StartFrame));
+        }
 
         var marker = chainsawBridge.chainsawDamageOrigin;
         var scale = marker.lossyScale;
@@ -110,6 +113,12 @@ public sealed partial class EnemyCombatModule
                 window.SegmentIndex,
                 window.StartFrame,
                 window.EndFrame);
+            if (nativeSawPreviousFrame < window.EndFrame && frame >= window.EndFrame
+                && (attackHitMask & (1 << window.SegmentIndex)) == 0
+                && player.TryGetComponent<KnifeCombatModule>(out var knife) && knife.recordDiagnostics)
+            {
+                knife.RecordMiss(host, KnifeIncomingAttackId, window.SegmentIndex, activeClip.name, clipTime);
+            }
         }
 
         nativeSawPreviousFrame = frame;

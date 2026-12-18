@@ -49,6 +49,9 @@ public class ZombieAudioProfile : ScriptableObject
 
     /// <summary>按语音类型配置的音效事件。</summary>
     [Header("语音列表")]
+    [Tooltip("一次租用固定使用一组身份，留空时保持原有语音选择")]
+    public string[] reactionBanks = new string[0];
+
     [Tooltip("按语音类型配置的音效事件")]
     public List<VoiceEntry> voices = new List<VoiceEntry>();
     // 运行时查找字典

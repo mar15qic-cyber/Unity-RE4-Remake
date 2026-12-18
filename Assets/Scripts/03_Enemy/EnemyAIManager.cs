@@ -27,6 +27,8 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
     public float attackRecoveryDelay = 0.8f;
     [Range(1, 4)]
     public int maximumConcurrentAttackers = 2;
+    [Tooltip("开放地面允许动作交叠的近战人数上限")]
+    [Range(1, 3)] public int openGroundAttackers = 3;
     [Range(0f, 180f)]
     public float minimumConcurrentAttackAngle = 75f;
     [Min(0f)]
@@ -809,7 +811,20 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
 
     int IEnemyAttackReservationHost.MaximumConcurrentAttackersSetting
     {
-        get { return maximumConcurrentAttackers; }
+        get
+        {
+            if (maximumConcurrentAttackers == 2 && pressureSelectionPool.Count >= 4)
+            {
+                foreach (var actor in pressureSelectionPool)
+                {
+                    if (actor != null && tactics.TryGetValue(actor, out var state) && state.openApproach)
+                    {
+                        return openGroundAttackers;
+                    }
+                }
+            }
+            return maximumConcurrentAttackers;
+        }
     }
 
     float IEnemyAttackReservationHost.MinimumConcurrentAttackAngleSetting
@@ -866,6 +881,10 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
     {
         if (enemy != null && tactics.TryGetValue(enemy, out var state))
         {
+            if (state.noticedAt >= 0f && Time.time >= state.noticedAt)
+            {
+                return state.waitingSince - 2f;
+            }
             return state.waitingSince;
         }
 
@@ -904,6 +923,31 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
     }
 
     /// <summary>为即将启动的动作临时占用攻击名额。</summary>
+    private readonly HashSet<VillagerController> rangedOwners = new();
+    private float nextRangedAt;
+
+    internal bool TryReserveRanged(VillagerController actor)
+    {
+        if (rangedOwners.Contains(actor))
+        {
+            return true;
+        }
+        if (!IsReservationCandidateValid(actor) || Time.time < nextRangedAt || rangedOwners.Count >= 2 ||
+            qteReservedEnemy != null || HasPendingQTERequest() || PlayerTarget == null ||
+            PlayerTarget.ReserveRecovery || PlayerTarget.ExecutionWarning || PlayerTarget.currentState == LeonState.QTE)
+        {
+            return false;
+        }
+        rangedOwners.Add(actor);
+        nextRangedAt = Time.time + .85f;
+        return true;
+    }
+
+    internal void ReleaseRanged(VillagerController actor)
+    {
+        rangedOwners.Remove(actor);
+    }
+
     public bool TryAcquireAttackReservation(VillagerController enemy)
     {
         return EnsureAttackReservation().TryAcquire(enemy);
@@ -993,6 +1037,11 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
 
     public bool TryAcquireQTEReservation(VillagerController enemy, QTEKind kind)
     {
+        if ((kind == QTEKind.RearGrab || kind == QTEKind.FrontGrab) && PlayerTarget != null &&
+            (PlayerTarget.ReserveRecovery || PlayerTarget.ExecutionWarning))
+        {
+            return false;
+        }
         if (kind == QTEKind.LegBite || !IsReservationCandidateValid(enemy) || Time.time < GetNextQTEAllowedTime(kind))
         {
             return false;
@@ -1004,8 +1053,20 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
             return true;
         }
 
-        RegisterPendingQTERequest(enemy, kind);
         EnemyAttackReservationModule reservation = EnsureAttackReservation();
+        // 吞头只接管当前唯一攻击者已经取得的名额，不排队抢占其他敌人的抓取。
+        if (kind == QTEKind.PlagaSwallow)
+        {
+            if (!enemy.HasActiveJaws || qteReservedEnemy != null || pendingQTEEnemy != null
+                || reservation.ActiveAttackerCount != 1 || !reservation.ContainsAttacker(enemy))
+            {
+                return false;
+            }
+            qteReservedEnemy = enemy;
+            qteReservationAcquiredAt = Time.time;
+            return true;
+        }
+        RegisterPendingQTERequest(enemy, kind);
         if (qteReservedEnemy != null || pendingQTEEnemy != enemy || pendingQTEKind != kind
             || reservation.ActiveAttackerCount > 0 || Time.time < reservation.NextAttackAllowedTime)
         {
@@ -1020,6 +1081,11 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
 
     public bool CanAcquireQTEReservation(VillagerController enemy, QTEKind kind)
     {
+        if ((kind == QTEKind.RearGrab || kind == QTEKind.FrontGrab) && PlayerTarget != null &&
+            (PlayerTarget.ReserveRecovery || PlayerTarget.ExecutionWarning))
+        {
+            return false;
+        }
         if (kind == QTEKind.LegBite || !IsReservationCandidateValid(enemy))
         {
             return false;
@@ -1060,6 +1126,18 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
             }
         }
 
+        if (kind == QTEKind.RearGrab && tactics.TryGetValue(enemy, out var state))
+        {
+            state.flankUntil = 0f;
+            if (!sessionStarted)
+            {
+                state.failedCooperationUntil = Time.time + 2f;
+            }
+            else if (enemy.IsMercenarySpawn)
+            {
+                nextFrontGrabAllowedTime = Time.time + frontGrabGlobalCooldown / Mathf.Max(.5f, mercenaryCooperation);
+            }
+        }
         ReleaseQTEReservation(enemy, sessionStarted);
         if (!sessionStarted)
         {
@@ -1118,6 +1196,7 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
             return;
         }
 
+        ReleaseRanged(enemy);
         EnsureAttackReservation().ReleaseOwner(enemy);
 
         if (qteReservedEnemy == enemy)
@@ -1259,6 +1338,15 @@ public partial class EnemyAIManager : Singleton<EnemyAIManager>, IManualSingleto
             return ResolvePursuitDestination(enemy, playerPosition);
         }
 
+        if (tactics.TryGetValue(enemy, out var approach) && approach.openApproach &&
+            Mathf.Abs(approach.routeAnchor.y - playerPosition.y) < .55f)
+        {
+            if (approach.routeTarget == approach.routeAnchor)
+            {
+                return ResolvePursuitDestination(enemy, playerPosition);
+            }
+            return approach.routeTarget;
+        }
         return GetTacticalDestination(enemy, playerPosition);
     }
 

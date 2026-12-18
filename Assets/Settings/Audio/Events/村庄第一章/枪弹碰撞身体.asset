@@ -16,6 +16,39 @@ MonoBehaviour:
   - clip: {fileID: 8300000, guid: 80df5a300c11ee04da8d318ce17357cf, type: 3}
     enabled: 1
     weight: 1
+  - clip: {fileID: 8300000, guid: 114abcab4c7c01b4192f2e12e5e78e13, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: beebd52b3d7ce984980154315d66abdf, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 9459e5cfb2da25942af77d683bfaec2c, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 30bebedfab254ef4bb5abca65fe330bb, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 69860c7d9d4d80c4ab6ff2810667fa4d, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: e7d608feacc549f4fa778a64b7701cdb, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: c63ca16b003f18b49a78648eb56d31df, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 2b969669a66b48c48b418bf47165cc72, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 333666a85da84c749853d14485714b0d, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: f35eb58e1bc17f64ba27558a2983a291, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 1ba8b7f47272b8a478973212b9c98c2d, type: 3}
+    enabled: 1
+    weight: 1
   selectionMode: 0
   baseVolume: 0.68
   volumeRange: {x: 1, y: 1}
@@ -25,6 +58,7 @@ MonoBehaviour:
   minDistance: 1
   maxDistance: 16
   rolloffMode: 1
+  stereoNearDistance: 0
   priority: 62
   cooldown: 0
   maxConcurrent: 8
@@ -33,3 +67,5 @@ MonoBehaviour:
   mixerGroupPath: 
   voicePriority: 1
   warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

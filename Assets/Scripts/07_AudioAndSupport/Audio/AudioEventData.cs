@@ -119,6 +119,9 @@ public class AudioEventData : ScriptableObject
     public float maxDistance = 50f;
     [Tooltip("距离衰减模式")]
     public AudioRolloffMode rolloffMode = AudioRolloffMode.Logarithmic;
+    [Min(0f)]
+    [Tooltip("立体声片段在这段距离内混合保留左右声道，超过该距离时使用完整空间定位。")]
+    public float stereoNearDistance;
     /// <summary>优先级（数值越小优先级越高）。</summary>
     [Header("播放控制")]
     [Range(0, 256)]
@@ -155,19 +158,46 @@ public class AudioEventData : ScriptableObject
     /// <summary>
     /// 选择一个音频片段
     /// </summary>
+    [Tooltip("随机播放时避开上一次成功发声的片段，单片段事件仍然可用")]
+    public bool avoidImmediateRepeat;
+
+    [Tooltip("与主体同步触发的独立拟音层，每层只抽取一个片段")]
+    public AudioEventData[] contactLayers;
+
     public AudioClip SelectClip()
+    {
+        return SelectClip(null);
+    }
+
+    internal AudioClip SelectClip(AudioClip previous)
     {
         if (clips == null || clips.Length == 0)
         {
             return null;
         }
 
+        bool excludePrevious = false;
+        if (avoidImmediateRepeat && previous != null && selectionMode == SelectionMode.Random)
+        {
+            foreach (var entry in clips)
+            {
+                if (entry != null && entry.enabled && entry.weight > 0f && entry.clip != null && entry.clip != previous)
+                {
+                    excludePrevious = true;
+                    break;
+                }
+            }
+        }
         var available = new System.Collections.Generic.List<ClipEntry>();
         float totalWeight = 0f;
         for (int i = 0; i < clips.Length; i++)
         {
             if (clips[i] != null && clips[i].enabled && clips[i].clip != null && clips[i].weight > 0f)
             {
+                if (excludePrevious && clips[i].clip == previous)
+                {
+                    continue;
+                }
                 available.Add(clips[i]);
                 totalWeight += clips[i].weight;
             }

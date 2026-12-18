@@ -145,13 +145,19 @@ public sealed class CameraBreathingModule
         proceduralAimBreathWeight = aimBreathWeight;
         if (controller != null
             && controller.AnimDriver != null
-            && activeProfile != null
-            && activeProfile.nativeShoulder != null
-            && controller.AnimDriver.TryReadStandingBreath(out float phase, out float weight)
-            && activeProfile.nativeShoulder.TrySampleBreath(phase, out Vector2 angles))
+            && controller.AnimDriver.TryReadStandingBreath(out float phase, out float weight))
         {
-            nativeAimBreathAngles = angles * weight;
-            proceduralAimBreathWeight *= 1f - weight;
+            if (controller.currentWeapon == WeaponType.SpringfieldM1903)
+            {
+                // 春田两种 ADS 直接跟随瞄具，呼吸已经包含在枪身姿态中。
+                proceduralAimBreathWeight *= 1f - weight;
+            }
+            else if (activeProfile != null && activeProfile.nativeShoulder != null
+                && activeProfile.nativeShoulder.TrySampleBreath(phase, out Vector2 angles))
+            {
+                nativeAimBreathAngles = angles * weight;
+                proceduralAimBreathWeight *= 1f - weight;
+            }
         }
 
         if (aimBreathWeight > 0.001f)

@@ -20,6 +20,17 @@ public class GridItem
     public int currentDurability { get; internal set; } = -1;
     /// <summary>四分之一圈旋转编号：0、1、2、3 分别对应 0、90、180、270 度。</summary>
     public int rotation { get; internal set; }
+    /// <summary>当前装配在该武器实例上的瞄准镜物品标识；未装配时为空。</summary>
+    public string attachedScopeItemId { get; internal set; }
+
+    /// <summary>当前实例是否已装配光学瞄准镜。</summary>
+    public bool HasAttachedScope
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(attachedScopeItemId);
+        }
+    }
 
     /// <summary>放置判定读取的实际宽度；奇数旋转交换定义的宽高。</summary>
     public int Width

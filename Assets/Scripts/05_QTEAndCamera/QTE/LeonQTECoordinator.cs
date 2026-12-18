@@ -58,17 +58,43 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
     private QTECancelReason lastRejectionReason;
     private int activeSessionId;
     private int pressCount;
-    private float rearHoldElapsed;
-    private int rearEscapePresses;
+    private float rearContactDeadline;
+    private readonly System.Collections.Generic.HashSet<VillagerController> rearImpacts = new();
+    private Vector3 lastThrownPosition;
+    private bool trackingThrow;
+    internal bool RearStrikeReady(VillagerController enemy)
+    {
+        return phase == QTEPhase.WaitingForInput && IsRearHelper(enemy) && nativePair != null && !nativePair.EscapeQueued &&
+            remainingTime <= Mathf.Max(.05f, enemy.EstimatedWindup - .08f);
+    }
+
     private VillagerController rearHelper;
     private GameArchitecture.ObjectIdentity rearHelperIdentity;
+    private float rearHelperStartHealth;
     private bool rearHelperHit;
+    private bool sawAssistFatal;
+    internal Transform RearAssistantRoot
+    {
+        get
+        {
+            if (activeKind == QTEKind.RearGrab && rearHelper != null && rearHelper.actionCoordinator != null &&
+                rearHelper.actionCoordinator.Identity == rearHelperIdentity && !rearHelper.IsDead &&
+                (phase == QTEPhase.Entering || phase == QTEPhase.WaitingForInput))
+            {
+                return rearHelper.transform;
+            }
+            return null;
+        }
+    }
 
     public bool IsRearHelper(VillagerController enemy)
     {
-        return activeSessionId > 0 && activeKind == QTEKind.RearGrab && phase == QTEPhase.WaitingForInput &&
-            !rearHelperHit && rearHelper != null && rearHelper == enemy && !enemy.IsDead &&
-            enemy.actionCoordinator.Identity == rearHelperIdentity;
+        return activeSessionId > 0 && activeKind == QTEKind.RearGrab &&
+            (phase == QTEPhase.Entering || phase == QTEPhase.WaitingForInput) &&
+            !rearHelperHit && rearHelper != null && rearHelper == enemy && !enemy.IsDead && enemy.actionCoordinator != null &&
+            enemy.actionCoordinator.Identity == rearHelperIdentity && enemy.currentHealth >= rearHelperStartHealth &&
+            enemy.CurrentState != VillagerState.Staggered && !enemy.HasPendingHit &&
+            !enemy.IsQTEControlled && !enemy.IsNavigationTraversalProtected && enemy.isActiveAndEnabled;
     }
     private int lastInputFrame = -1;
     private const double EarlyEscapeWindow = .12;
@@ -339,6 +365,11 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             participantRoot = participant.Root;
         }
 
+        if (sawAssistFatal && phase == QTEPhase.FailureResult && pair.IsPlayingFatalFailure)
+        {
+            SawAppearanceModule.PresentRearResult(activeSessionId, pair.SourceFrame / pair.FrameRate);
+            return;
+        }
         bool contactVfxPlayed = pair.ContactVfxPlayed;
         SawAppearanceModule.TickAppearance(
             activeKind,
@@ -376,6 +407,10 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
     {
         targetRoot = null;
         actionText = string.Empty;
+        if (IsJawCapture)
+        {
+            return false;
+        }
         if (IsActive && participant != null && participant.Root != null)
         {
             targetRoot = participant.Root;
@@ -566,6 +601,12 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             return;
         }
 
+        if (activeKind == QTEKind.PlagaSwallow && phase == QTEPhase.WaitingForInput)
+        {
+            UpdateJawChoice();
+            return;
+        }
+
         if (activeKind == QTEKind.FrontGrab && UpdateFrontGrabChoice())
         {
             return;
@@ -746,7 +787,7 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         }
 
         QTEAnimationVariant variant = config.GetVariant(kind);
-        if (variant == null || (kind != QTEKind.FrontGrab && kind != QTEKind.GroundFinisher && !variant.IsComplete))
+        if (variant == null || (kind != QTEKind.PlagaSwallow && kind != QTEKind.FrontGrab && kind != QTEKind.GroundFinisher && !variant.IsComplete))
         {
             reason = QTECancelReason.ResourceMissing;
             return false;
@@ -768,6 +809,20 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             return Reject(reason);
         }
 
+        VillagerController helper = null;
+        if (kind == QTEKind.RearGrab)
+        {
+            if (!EnemyAIManager.HasInstance || controller.ReserveRecovery ||
+                !(targetParticipant is VillagerQTEParticipant grabber))
+            {
+                return Reject(QTECancelReason.PlayerUnavailable);
+            }
+            helper = EnemyAIManager.Instance.FindRearPartner(grabber.controller, controller);
+            if (helper == null)
+            {
+                return Reject(QTECancelReason.PlayerUnavailable);
+            }
+        }
         QTEAnimationVariant variant = config.GetVariant(kind);
         int newSessionId = ++globalSessionSequence;
         if (newSessionId <= 0)
@@ -804,7 +859,10 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             assassinationTriggeredFromStagger = false;
             return Reject(QTECancelReason.ResourceMissing);
         }
-        if (nativePair == null && (useNativeVillagerPairs || config.nativeCameras != null
+        bool requireNativeFrontGrab = kind == QTEKind.FrontGrab && (useNativeVillagerPairs || config.useNativeFrontGrab)
+            && targetParticipant is VillagerQTEParticipant frontTarget && frontTarget.controller != null
+            && frontTarget.controller.missionEnemyType == MissionEnemyType.Ganado;
+        if (kind != QTEKind.PlagaSwallow && nativePair == null && (requireNativeFrontGrab || useNativeVillagerPairs || config.nativeCameras != null
             && (kind == QTEKind.FrontGrab && config.useNativeFrontGrab
                 || kind == QTEKind.RearBiteNeck && config.useNativeRearGrab
                 || kind == QTEKind.KnifeAssassination && config.useNativeAssassination)))
@@ -818,7 +876,8 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             && targetParticipant is VillagerQTEParticipant sawAssassinationTarget
             && sawAssassinationTarget.controller != null
             && sawAssassinationTarget.controller.missionEnemyType == MissionEnemyType.Sawman;
-        if (missingGroundFinisher || missingRearGrab || missingSawAssassination)
+        bool missingFrontGrab = requireNativeFrontGrab && nativePair == null;
+        if (missingFrontGrab || missingGroundFinisher || missingRearGrab || missingSawAssassination)
         {
             participant = null;
             activeVariant = null;
@@ -832,10 +891,17 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         weaponRestorePending = false;
         weaponRestoreFrames = 0;
         pressCount = 0;
-        rearHoldElapsed = 0f;
-        rearEscapePresses = 0;
-        rearHelper = null;
+        rearHelper = helper;
+        rearContactDeadline = 0f;
+        rearImpacts.Clear();
+        trackingThrow = false;
+        if (helper != null)
+        {
+            rearHelperIdentity = helper.actionCoordinator.Identity;
+            rearHelperStartHealth = helper.currentHealth;
+        }
         rearHelperHit = false;
+        sawAssistFatal = false;
         lastInputFrame = -1;
         earlyEscapePressedAt = double.NegativeInfinity;
         remainingTime = config.inputDuration;
@@ -916,7 +982,10 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             return Reject(QTECancelReason.SpaceBlocked);
         }
 
-        SetAssassinationKnifeVisualIfNeeded(kind);
+        if (kind != QTEKind.PlagaSwallow)
+        {
+            SetAssassinationKnifeVisualIfNeeded(kind);
+        }
         if (!inputBridge.EnterQTEInput(newSessionId))
         {
             Cancel(newSessionId, QTECancelReason.ResourceMissing);
@@ -933,6 +1002,17 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         }
 
         sessionId = newSessionId;
+        if (kind == QTEKind.PlagaSwallow)
+        {
+            if (activeSessionId != newSessionId || !animationCoordinator.RequestQTE(newSessionId, false))
+            {
+                Cancel(newSessionId, QTECancelReason.AnimationInterrupted);
+                sessionId = 0;
+                return false;
+            }
+            ChangePhase(QTEPhase.WaitingForInput);
+            return activeSessionId == newSessionId;
+        }
         if (nativePair != null)
         {
             if (!BeginNativePair(newSessionId))
@@ -955,6 +1035,10 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
 
     internal bool SubmitEscapePress(int sessionId, double pressedAt)
     {
+        if (activeKind == QTEKind.PlagaSwallow)
+        {
+            return false;
+        }
         if (sessionId <= 0 || sessionId != activeSessionId || cleanupRunning
             || activeVariant != null && (activeVariant.automaticSuccess || activeVariant.automaticFailure))
         {
@@ -981,15 +1065,11 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         }
 
         lastInputFrame = Time.frameCount;
-        if (activeKind == QTEKind.RearGrab)
+        if (activeKind == QTEKind.RearGrab && remainingTime <= 0f)
         {
-            rearEscapePresses = Mathf.Min(config.requiredPresses, rearEscapePresses + 1);
-            pressCount = Mathf.Max(pressCount, rearEscapePresses);
+            return false;
         }
-        else
-        {
-            pressCount = Mathf.Min(config.requiredPresses, pressCount + 1);
-        }
+        pressCount = Mathf.Min(config.requiredPresses, pressCount + 1);
         PublishProgress();
         if (pressCount >= config.requiredPresses)
         {
@@ -1741,6 +1821,26 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         CommitAssassination(sessionId);
     }
 
+    private float ResolveFailureDamage()
+    {
+        float damage;
+        if (activeVariant != null && activeVariant.failureDamage > 0f)
+        {
+            damage = activeVariant.failureDamage;
+        }
+        else
+        {
+            damage = config.biteDamage;
+        }
+
+        if ((activeKind == QTEKind.ChainsawExecution || activeKind == QTEKind.PlagaSwallow) && nativePair != null)
+        {
+            // 电锯接触标记提交终局伤害，生命上限变化也不能跳过死亡。
+            damage = Mathf.Max(damage, controller.currentHealth);
+        }
+        return damage;
+    }
+
     private void CommitBiteDamage(int sessionId)
     {
         if (activeKind == QTEKind.RearGrab)
@@ -1754,21 +1854,7 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
 
         Vector3 hitPoint = ResolveFailureBiteHitPoint();
         Vector3 hitNormal = ResolveFailureBiteHitNormal(hitPoint);
-        float damage;
-        if (activeVariant != null && activeVariant.failureDamage > 0f)
-        {
-            damage = activeVariant.failureDamage;
-        }
-        else
-        {
-            damage = config.biteDamage;
-        }
-
-        if (activeKind == QTEKind.ChainsawExecution && nativePair != null)
-        {
-            // 电锯接触标记提交终局伤害，生命上限变化也不能跳过死亡。
-            damage = Mathf.Max(damage, controller.currentHealth);
-        }
+        float damage = ResolveFailureDamage();
         bool playBlood = nativePair == null || !nativePair.ContactVfxPlayed;
         controller.TryApplyQTEFailureDamage(sessionId, damage, hitPoint, hitNormal, playBlood);
     }
@@ -1975,6 +2061,7 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         assassinationCommitted = true;
         assassinationCommittedTime = Time.time;
         enemyActionCompleted = true;
+        CombatEventDispatcher.PublishEnemyDamageContext(villager, 3, 3);
         if (!participant.CommitAssassinationResult(sessionId, ResolveAssassinationDamage(villager)))
         {
             return;
@@ -2191,6 +2278,19 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         float height = Mathf.Abs(enemyToPlayer.y);
         enemyToPlayer.y = 0f;
         float distance = enemyToPlayer.magnitude;
+        if (kind == QTEKind.PlagaSwallow)
+        {
+            reason = QTECancelReason.SpaceBlocked;
+            if (height > config.maximumHeightDifference || distance <= 0.01f || distance > 2.7f
+                || Vector3.Angle(targetParticipant.Root.forward, enemyToPlayer) > config.maximumEnemyFacingAngle
+                || targetParticipant is not VillagerQTEParticipant jawTarget
+                || !TryPrepareJawStage(jawTarget, false, out _) || !TryPrepareJawStage(jawTarget, true, out _))
+            {
+                return false;
+            }
+            reason = QTECancelReason.None;
+            return true;
+        }
         bool isStaggerBackstab = false;
         bool hasAssassinationTurnLatch = false;
         if (kind == QTEKind.KnifeAssassination)
@@ -2932,7 +3032,7 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
 
         if (animatorDriver != null)
         {
-            if (weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun)
+            if (weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun || weapon == WeaponType.SpringfieldM1903)
             {
                 animatorDriver.SetKnifeMode(false);
                 animatorDriver.SetWeaponType(weapon);
@@ -3220,6 +3320,7 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             WeaponType.Pistol,
             WeaponType.Shotgun,
             WeaponType.Rifle,
+            WeaponType.SpringfieldM1903,
             WeaponType.Knife
         };
         for (int i = 0; i < fallbackOrder.Length; i++)
@@ -3235,7 +3336,7 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
 
     private static bool IsGunWeapon(WeaponType weapon)
     {
-        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun || weapon == WeaponType.SpringfieldM1903;
     }
 
     private static bool IsSupportedQTEWeapon(WeaponType weapon)
@@ -3354,9 +3455,11 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
             {
                 sourceFrame = nativePair.SourceFrame;
             }
-            Debug.Log($"[村庄抓取] 会话={finishedSessionId} 动作={activeKind} 阶段={phase} 源帧={sourceFrame:F1} 输入计数={pressCount} 长按={rearHoldElapsed:F2} 协攻命中={rearHelperHit} 结果={result} 原因={reason}");
+            Debug.Log($"[村庄抓取] 会话={finishedSessionId} 动作={activeKind} 阶段={phase} 源帧={sourceFrame:F1} 输入计数={pressCount} 剩余={remainingTime:F2} 协攻命中={rearHelperHit} 抱摔接触={rearImpacts.Count} 结果={result} 原因={reason}");
         }
         rearHelper = null;
+        trackingThrow = false;
+        rearImpacts.Clear();
         StopQTEStruggleLoop();
         cleanupSessionId = finishedSessionId;
         cleanupRunning = true;
@@ -3365,7 +3468,10 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
         bool blendGrabExit = controller != null && controller.currentState != LeonState.Dead &&
             (activeKind == QTEKind.FrontGrab || activeKind == QTEKind.RearGrab);
         NativePairPlayback assassinationPose = null;
-        bool killedByKnifePair = (activeKind == QTEKind.KnifeAssassination && assassinationCommitted)
+        // 致死补刀也要在释放配对后交还死亡运动凭证，沿用同一敌人轨道和采样时间。
+        bool committedFinisher = assassinationCommitted
+            && (activeKind == QTEKind.KnifeAssassination || activeKind == QTEKind.GroundFinisher);
+        bool killedByKnifePair = committedFinisher
             || (activeKind == QTEKind.FrontGrab && playingFrontGrabStab);
         if (killedByKnifePair && participant != null && !participant.IsAlive)
         {
@@ -3414,6 +3520,10 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
                 alignFrontGrabFacing = true;
                 alignedFrontGrabRotation = Quaternion.LookRotation(visualForward, Vector3.up);
             }
+        }
+        if (activeKind == QTEKind.PlagaSwallow && participant is VillagerQTEParticipant jawParticipant)
+        {
+            jawParticipant.EndJawPair(finishedSessionId);
         }
         IEnemyQTEParticipant finishedParticipant = participant;
         bool continuationStartedEarly = false;
@@ -3730,6 +3840,10 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
 
     private float ReadQteInputDuration()
     {
+        if (activeKind == QTEKind.PlagaSwallow)
+        {
+            return Mathf.Max(0.1f, config.plagaKnifeSeconds);
+        }
         if (activeKind == QTEKind.RearGrab || activeKind == QTEKind.FrontGrab)
         {
             return config.inputDuration;
@@ -3848,7 +3962,7 @@ public partial class LeonQTECoordinator : MonoBehaviour, IPlayerQTEGateway, ILeo
 
     private void SetAssassinationKnifeVisualIfNeeded(QTEKind kind)
     {
-        if (kind != QTEKind.KnifeAssassination && kind != QTEKind.GroundFinisher)
+        if (kind != QTEKind.KnifeAssassination && kind != QTEKind.GroundFinisher && kind != QTEKind.PlagaSwallow)
         {
             return;
         }

@@ -205,9 +205,17 @@ public sealed class CameraRecoilAndShakeModule
                 movement = Mathf.Max(movement, controller.CurrentPlanarSpeed / 1.2f);
             }
 
-            float kickScale = Mathf.Lerp(.52f, .34f, Mathf.Clamp01(movement));
-            pitchKick *= kickScale;
-            accumulatedLimit = Mathf.Min(1.45f, accumulatedLimit * kickScale);
+            if (controller != null && controller.currentWeapon is WeaponType.RiotGun or WeaponType.Stingray)
+            {
+                // 两把半自动枪使用各自镜头配置的抬升量和回正时间，低倍率步枪保留细小后坐。
+                pitchKick = amount * Mathf.Lerp(1f, 0.76f, Mathf.Clamp01(movement));
+            }
+            else
+            {
+                float kickScale = Mathf.Lerp(.52f, .34f, Mathf.Clamp01(movement));
+                pitchKick *= kickScale;
+                accumulatedLimit = Mathf.Min(1.45f, accumulatedLimit * kickScale);
+            }
         }
         else
         {

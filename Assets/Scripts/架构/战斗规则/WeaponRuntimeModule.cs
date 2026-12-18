@@ -85,7 +85,27 @@ public sealed class WeaponRuntimeModule
     /// <returns>手枪、步枪或霰弹枪时返回 true。</returns>
     private static bool IsFirearm(WeaponType type)
     {
-        return type == WeaponType.Pistol || type == WeaponType.Rifle || type == WeaponType.Shotgun;
+        return type == WeaponType.Pistol
+            || type == WeaponType.Rifle
+            || type == WeaponType.Shotgun
+            || type == WeaponType.SpringfieldM1903
+            || type == WeaponType.RiotGun
+            || type == WeaponType.Stingray;
+    }
+
+    private static int ResolveCompatibleReserveIndex(WeaponType type)
+    {
+        if (type == WeaponType.RiotGun)
+        {
+            return (int)WeaponType.Shotgun;
+        }
+
+        if (type == WeaponType.SpringfieldM1903 || type == WeaponType.Stingray)
+        {
+            return (int)WeaponType.Rifle;
+        }
+
+        return (int)type;
     }
 
     /// <summary>旧消费者同步读取兼容备弹；正式装填的备弹可用量仍由宿主传入。</summary>
@@ -95,7 +115,7 @@ public sealed class WeaponRuntimeModule
     {
         if (IsFirearm(type))
         {
-            return compatibleReserveAmmo[(int)type];
+            return compatibleReserveAmmo[ResolveCompatibleReserveIndex(type)];
         }
 
         return 0;
@@ -108,7 +128,7 @@ public sealed class WeaponRuntimeModule
     {
         if (IsFirearm(type))
         {
-            compatibleReserveAmmo[(int)type] += count;
+            compatibleReserveAmmo[ResolveCompatibleReserveIndex(type)] += count;
         }
     }
 
@@ -119,7 +139,8 @@ public sealed class WeaponRuntimeModule
     {
         if (IsFirearm(type))
         {
-            compatibleReserveAmmo[(int)type] = System.Math.Max(0, QueryCompatibleReserveAmmo(type) - count);
+            int slot = ResolveCompatibleReserveIndex(type);
+            compatibleReserveAmmo[slot] = System.Math.Max(0, compatibleReserveAmmo[slot] - count);
         }
     }
 

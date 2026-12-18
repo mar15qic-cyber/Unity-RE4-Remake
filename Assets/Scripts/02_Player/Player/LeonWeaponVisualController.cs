@@ -118,6 +118,16 @@ public partial class LeonWeaponVisualController : MonoBehaviour
     [Tooltip("Renderer（enabled控制，与必要组件共享GameObject）")]
     [SerializeField]
     private Renderer[] shotgunVisualRenderers;
+    [Header("春田步枪视觉绑定")]
+    [Tooltip("纯视觉对象（SetActive控制）")]
+    [SerializeField]
+    private GameObject[] springfieldVisualObjects;
+    [Tooltip("春田步枪手持渲染器集合（独立于 CQBR 与 W870）")]
+    [SerializeField]
+    private Renderer[] springfieldVisualRenderers;
+    [Tooltip("春田步枪背部背枪渲染器集合（收枪切手枪/小刀时独立显示）")]
+    [SerializeField]
+    private Renderer[] springfieldBackRenderers;
     /// <summary>背部步枪Renderer（enabled控制）。</summary>
     [Header("背部步枪视觉绑定")]
     [Tooltip("背部步枪Renderer（enabled控制）")]
@@ -265,6 +275,19 @@ public partial class LeonWeaponVisualController : MonoBehaviour
     private int knifeTimingTxId = -1;
     private WeaponActionType knifeTimingAction = WeaponActionType.None;
     private bool knifeTimingApplied;
+    private bool springfieldWaitingForContact;
+    [SerializeField] private Transform fragHeld;
+    [SerializeField] private Transform heavyHeld;
+    [SerializeField] private Transform flashHeld;
+
+    internal void SetHeldThrowableVisible(WeaponType weapon, bool visible)
+    {
+        Transform held = GetWeaponVisualRoot(weapon);
+        if (ProjectileBase.IsThrowable(weapon) && held != null)
+        {
+            held.gameObject.SetActive(visible);
+        }
+    }
     public WeaponType CurrentEquippedWeapon => currentWeapon;
 
     public Transform GetWeaponVisualRoot(WeaponType weapon)
@@ -277,6 +300,25 @@ public partial class LeonWeaponVisualController : MonoBehaviour
                 return FindCommonVisualRoot(rifleVisualObjects, rifleVisualRenderers);
             case WeaponType.Shotgun:
                 return FindCommonVisualRoot(shotgunVisualObjects, shotgunVisualRenderers);
+            case WeaponType.SpringfieldM1903:
+                return FindCommonVisualRoot(springfieldVisualObjects, springfieldVisualRenderers);
+            case WeaponType.RiotGun:
+            case WeaponType.Stingray:
+                if (TryGetComponent(out LeonWeaponHandler holder))
+                {
+                    WeaponBase held = holder.GetWeapon(weapon);
+                    if (held != null && held.VisualModel != null)
+                    {
+                        return held.VisualModel.transform;
+                    }
+                }
+                return null;
+            case WeaponType.FragGrenade:
+                return fragHeld;
+            case WeaponType.HeavyGrenade:
+                return heavyHeld;
+            case WeaponType.FlashGrenade:
+                return flashHeld;
             case WeaponType.Knife:
                 return FindCommonVisualRoot(knifeVisualObjects, knifeVisualRenderers);
             default:
@@ -411,6 +453,7 @@ public partial class LeonWeaponVisualController : MonoBehaviour
 
     void OnDisable()
     {
+        springfieldWaitingForContact = false;
         EndNativePairKnife();
         EndCombatKnifeGripPose();
         EndAssassinationKnifePose();
@@ -536,6 +579,12 @@ public partial class LeonWeaponVisualController : MonoBehaviour
         SetWeaponVisible(WeaponType.Pistol, weapon == WeaponType.Pistol);
         SetWeaponVisible(WeaponType.Rifle, weapon == WeaponType.Rifle);
         SetWeaponVisible(WeaponType.Shotgun, weapon == WeaponType.Shotgun);
+        SetWeaponVisible(WeaponType.SpringfieldM1903, weapon == WeaponType.SpringfieldM1903);
+        SetWeaponVisible(WeaponType.RiotGun, weapon == WeaponType.RiotGun);
+        SetWeaponVisible(WeaponType.Stingray, weapon == WeaponType.Stingray);
+        SetHeldThrowableVisible(WeaponType.FragGrenade, weapon == WeaponType.FragGrenade);
+        SetHeldThrowableVisible(WeaponType.HeavyGrenade, weapon == WeaponType.HeavyGrenade);
+        SetHeldThrowableVisible(WeaponType.FlashGrenade, weapon == WeaponType.FlashGrenade);
         SetKnifeVisible(knifeModeVisible);
         RefreshHolsteredPistolVisual();
         RefreshBackLongGunVisuals();
@@ -561,6 +610,12 @@ public partial class LeonWeaponVisualController : MonoBehaviour
         SetWeaponVisible(WeaponType.Pistol, false);
         SetWeaponVisible(WeaponType.Rifle, false);
         SetWeaponVisible(WeaponType.Shotgun, false);
+        SetWeaponVisible(WeaponType.SpringfieldM1903, false);
+        SetWeaponVisible(WeaponType.RiotGun, false);
+        SetWeaponVisible(WeaponType.Stingray, false);
+        SetHeldThrowableVisible(WeaponType.FragGrenade, false);
+        SetHeldThrowableVisible(WeaponType.HeavyGrenade, false);
+        SetHeldThrowableVisible(WeaponType.FlashGrenade, false);
         SetKnifeVisible(false);
     }
 
@@ -680,7 +735,8 @@ public partial class LeonWeaponVisualController : MonoBehaviour
             return;
         }
 
-        if (!IsGunWeapon(weapon))
+        // 投掷物也经过收刀事务，拔出完成前保持隐藏，由同一事务显示正确的手模。
+        if (!IsGunWeapon(weapon) && !ProjectileBase.IsThrowable(weapon))
         {
             return;
         }
@@ -688,6 +744,7 @@ public partial class LeonWeaponVisualController : MonoBehaviour
         SetKnifeVisible(false);
         knifeModeVisible = false;
         currentWeapon = weapon;
+        springfieldWaitingForContact = weapon == WeaponType.SpringfieldM1903;
         SetWeaponVisible(weapon, false);
         PrepareHolsteredPistolForEquip();
         RefreshBackLongGunVisuals();
@@ -701,7 +758,14 @@ public partial class LeonWeaponVisualController : MonoBehaviour
             return false;
         }
 
-        if (tx.pendingWeaponType != WeaponType.Pistol && tx.pendingWeaponType != WeaponType.Rifle && tx.pendingWeaponType != WeaponType.Shotgun && tx.pendingWeaponType != WeaponType.Knife)
+        if (tx.pendingWeaponType != WeaponType.Pistol
+            && tx.pendingWeaponType != WeaponType.Rifle
+            && tx.pendingWeaponType != WeaponType.Shotgun
+            && tx.pendingWeaponType != WeaponType.RiotGun
+            && tx.pendingWeaponType != WeaponType.Stingray
+            && tx.pendingWeaponType != WeaponType.SpringfieldM1903
+            && tx.pendingWeaponType != WeaponType.Knife
+            && !ProjectileBase.IsThrowable(tx.pendingWeaponType))
         {
             return false;
         }
@@ -721,6 +785,7 @@ public partial class LeonWeaponVisualController : MonoBehaviour
         // 新事务也必须能够接管视觉，避免后续长枪循环全部被旧编号拒绝。
         if (tx.transactionId > currentVisualTxId)
         {
+            springfieldWaitingForContact = false;
             currentVisualTxId = tx.transactionId;
             ResetKnifeTiming();
             return true;
@@ -745,6 +810,11 @@ public partial class LeonWeaponVisualController : MonoBehaviour
         SetWeaponVisible(currentWeapon, false);
         // 更新当前武器为目标武器（视觉暂不显示）
         currentWeapon = tx.pendingWeaponType;
+        if (currentWeapon == WeaponType.SpringfieldM1903)
+        {
+            springfieldWaitingForContact = true;
+            RefreshBackLongGunVisuals();
+        }
         PrepareHolsteredPistolForEquip();
         if (knifeModeVisible)
         {
@@ -764,6 +834,7 @@ public partial class LeonWeaponVisualController : MonoBehaviour
             return;
         }
 
+        springfieldWaitingForContact = false;
         // 兜底：确保新武器可见
         SetWeaponVisible(currentWeapon, !knifeModeVisible);
         RefreshHolsteredPistolVisual();
@@ -785,7 +856,12 @@ public partial class LeonWeaponVisualController : MonoBehaviour
             return;
         }
 
-        if (currentWeapon == WeaponType.Knife)
+        springfieldWaitingForContact = false;
+        if (ProjectileBase.IsThrowable(tx.sourceWeaponType) || ProjectileBase.IsThrowable(tx.pendingWeaponType))
+        {
+            SetEquippedWeapon(controller.currentWeapon);
+        }
+        else if (currentWeapon == WeaponType.Knife)
         {
             knifeModeVisible = true;
             SetKnifeVisible(true);
@@ -836,6 +912,9 @@ public partial class LeonWeaponVisualController : MonoBehaviour
             SetWeaponVisible(WeaponType.Pistol, false);
             SetWeaponVisible(WeaponType.Rifle, false);
             SetWeaponVisible(WeaponType.Shotgun, false);
+            SetWeaponVisible(WeaponType.SpringfieldM1903, false);
+            SetWeaponVisible(WeaponType.RiotGun, false);
+            SetWeaponVisible(WeaponType.Stingray, false);
             SetKnifeVisible(true);
             knifeTimingApplied = true;
         }
@@ -893,6 +972,10 @@ public partial class LeonWeaponVisualController : MonoBehaviour
         }
         else if (marker == VisualMarker.EquipVisualReveal)
         {
+            if (tx.pendingWeaponType == WeaponType.SpringfieldM1903)
+            {
+                springfieldWaitingForContact = false;
+            }
             // 拔枪视觉显示：显示新武器
             SetWeaponVisible(currentWeapon, true);
             if (currentWeapon == WeaponType.Pistol)
@@ -939,9 +1022,188 @@ public partial class LeonWeaponVisualController : MonoBehaviour
             RefreshHolsteredPistolVisual();
         }
         RefreshBackLongGunVisuals();
+        RefreshOpticScopeVisuals();
+    }
+
+    private void RefreshOpticScopeVisuals()
+    {
+        if (inventoryManager == null)
+        {
+            return;
+        }
+
+        if (stingrayScopeNodes != null)
+        {
+            bool mounted = inventoryManager.HasWeaponWithAttachedScope(WeaponType.Stingray);
+            foreach (Transform node in stingrayScopeNodes)
+            {
+                if (node.name == "IronSightMount")
+                {
+                    node.gameObject.SetActive(!mounted);
+                }
+                else
+                {
+                    node.gameObject.SetActive(mounted);
+                }
+            }
+        }
+        bool springfieldHasScope = inventoryManager.HasWeaponWithAttachedScope(WeaponType.SpringfieldM1903);
+        bool rifleHasScope = inventoryManager.HasWeaponWithAttachedScope(WeaponType.Rifle);
+        ApplyScopeNodesOnObjects(springfieldVisualObjects, springfieldHasScope);
+        ApplyScopeNodesOnObjects(rifleVisualObjects, rifleHasScope);
+        ApplyScopeNodesOnRenderers(springfieldBackRenderers, springfieldHasScope);
+        ApplyScopeNodesOnRenderers(rifleBackRenderers, rifleHasScope);
+    }
+
+    private static void ApplyScopeNodesOnObjects(GameObject[] roots, bool hasScope)
+    {
+        if (roots == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < roots.Length; i++)
+        {
+            GameObject root = roots[i];
+            if (root == null)
+            {
+                continue;
+            }
+
+            Transform[] nodes = root.GetComponentsInChildren<Transform>(true);
+            for (int n = 0; n < nodes.Length; n++)
+            {
+                Transform node = nodes[n];
+                if (node == null)
+                {
+                    continue;
+                }
+
+                string nodeName = node.name;
+                if (nodeName == "OpticScopeMount"
+                    || nodeName.StartsWith("Group_12_", System.StringComparison.Ordinal)
+                    || nodeName.StartsWith("Group_15_", System.StringComparison.Ordinal))
+                {
+                    if (node.gameObject.activeSelf != hasScope)
+                    {
+                        node.gameObject.SetActive(hasScope);
+                    }
+                }
+                else if (nodeName.StartsWith("Group_13_", System.StringComparison.Ordinal)
+                    || nodeName.StartsWith("Group_14_", System.StringComparison.Ordinal))
+                {
+                    if (node.gameObject.activeSelf)
+                    {
+                        node.gameObject.SetActive(false);
+                    }
+                }
+            }
+        }
+    }
+
+    private static void ApplyScopeNodesOnRenderers(Renderer[] renderers, bool hasScope)
+    {
+        if (renderers == null)
+        {
+            return;
+        }
+
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer r = renderers[i];
+            if (r == null)
+            {
+                continue;
+            }
+
+            string nodeName = r.name;
+            if (nodeName == "OpticScopeMount"
+                || nodeName.StartsWith("Group_12_", System.StringComparison.Ordinal)
+                || nodeName.StartsWith("Group_15_", System.StringComparison.Ordinal))
+            {
+                if (r.gameObject.activeSelf != hasScope)
+                {
+                    r.gameObject.SetActive(hasScope);
+                }
+            }
+            else if (nodeName.StartsWith("Group_13_", System.StringComparison.Ordinal)
+                || nodeName.StartsWith("Group_14_", System.StringComparison.Ordinal))
+            {
+                if (r.gameObject.activeSelf)
+                {
+                    r.gameObject.SetActive(false);
+                }
+            }
+        }
     }
 
     private bool UsesNativePistolVisual => TryGetComponent<LeonAnimatorDriver>(out var driver) && driver.SupportsNativePistolSwitch;
+
+    private GameObject riotGunBack;
+    private GameObject stingrayBack;
+    private Transform[] stingrayScopeNodes;
+    private static readonly WeaponType[] backPreference =
+    {
+        WeaponType.Shotgun, WeaponType.SpringfieldM1903, WeaponType.Rifle, WeaponType.RiotGun, WeaponType.Stingray
+    };
+
+    internal void BindLongGunBackModels(WeaponBase riot, WeaponBase sting)
+    {
+        riotGunBack = CreateBackModel(riot, shotgunBackRenderers);
+        if (rifleBackRenderers != null && rifleBackRenderers.Length > 0 && rifleBackRenderers[0] != null)
+        {
+            Transform mount = rifleBackRenderers[0].transform.parent;
+            if (mount != null && mount.parent != null && mount.parent.name == "spine upper")
+            {
+                // 只移动背挂副本，枪身侧面贴背，按枪托至枪口的中点校正偏移。
+                Vector3 barrel = new Vector3(-0.24f, -0.97f, 0.09f).normalized;
+                Quaternion rotation = Quaternion.LookRotation(barrel, Vector3.right);
+                mount.SetLocalPositionAndRotation(new Vector3(-0.027f, 0.035f, -0.161f), rotation);
+            }
+        }
+        stingrayBack = CreateBackModel(sting, rifleBackRenderers);
+        if (sting != null && sting.VisualModel != null && stingrayBack != null)
+        {
+            var nodes = new System.Collections.Generic.List<Transform>();
+            foreach (var root in new[] { sting.VisualModel, stingrayBack })
+            {
+                foreach (Transform node in root.GetComponentsInChildren<Transform>(true))
+                {
+                    if (node.name == "OpticScopeMount" || node.name == "IronSightMount")
+                    {
+                        nodes.Add(node);
+                    }
+                }
+            }
+            stingrayScopeNodes = nodes.ToArray();
+        }
+        RefreshOpticScopeVisuals();
+        RefreshBackLongGunVisuals();
+    }
+
+    private static GameObject CreateBackModel(WeaponBase weapon, Renderer[] reference)
+    {
+        if (weapon == null || weapon.VisualModel == null || reference == null || reference.Length == 0 || reference[0] == null)
+        {
+            return null;
+        }
+        Transform anchor = reference[0].transform.parent;
+        if (anchor == null || anchor.parent == null || anchor.parent.name != "spine upper")
+        {
+            return null;
+        }
+        GameObject model = Instantiate(weapon.VisualModel, anchor.parent, false);
+        model.name = weapon.VisualModel.name + " Back";
+        // 刺鳐的枪口至枪托距离较长，单独补偿中心位置。
+        Vector3 backPosition = anchor.localPosition;
+        if (weapon.data.weaponType == WeaponType.Stingray)
+        {
+            backPosition = new Vector3(-0.020f, 0.055f, -0.156f);
+        }
+        model.transform.SetLocalPositionAndRotation(backPosition, anchor.localRotation);
+        model.SetActive(false);
+        return model;
+    }
 
     private bool HasOwnedLongGun(WeaponType weapon)
     {
@@ -960,88 +1222,51 @@ public partial class LeonWeaponVisualController : MonoBehaviour
             return inventoryManager.HasItem("shotgun");
         }
 
+        if (weapon == WeaponType.SpringfieldM1903)
+        {
+            return inventoryManager.HasItem("springfield_m1903");
+        }
+
+        if (weapon == WeaponType.RiotGun)
+        {
+            return inventoryManager.HasItem("riot_gun");
+        }
+        if (weapon == WeaponType.Stingray)
+        {
+            return inventoryManager.HasItem("stingray");
+        }
         return false;
     }
 
     private WeaponType? ResolveBackLongGun()
     {
-        bool hasRifle = HasOwnedLongGun(WeaponType.Rifle);
-        bool hasShotgun = HasOwnedLongGun(WeaponType.Shotgun);
-        if (!hasRifle && !hasShotgun)
+        WeaponType preferred = defaultBackLongGun;
+        if (backLongGunInitialized)
         {
-            return null;
+            preferred = backLongGun;
         }
-
-        if (currentWeapon == WeaponType.Rifle)
+        if (preferred != currentWeapon && HasOwnedLongGun(preferred))
         {
-            if (hasShotgun)
+            return preferred;
+        }
+        foreach (WeaponType type in backPreference)
+        {
+            if (type != currentWeapon && HasOwnedLongGun(type))
             {
-                return WeaponType.Shotgun;
-            }
-            else
-            {
-                return null;
+                return type;
             }
         }
-
-        if (currentWeapon == WeaponType.Shotgun)
-        {
-            if (hasRifle)
-            {
-                return WeaponType.Rifle;
-            }
-            else
-            {
-                return null;
-            }
-        }
-
-        if (!backLongGunInitialized)
-        {
-            if (defaultBackLongGun == WeaponType.Rifle && hasRifle)
-            {
-                backLongGun = WeaponType.Rifle;
-            }
-            else
-            {
-                if (hasShotgun)
-                {
-                    backLongGun = WeaponType.Shotgun;
-                }
-                else
-                {
-                    backLongGun = WeaponType.Rifle;
-                }
-            }
-
-            backLongGunInitialized = true;
-        }
-
-        if (backLongGun == WeaponType.Rifle && hasRifle)
-        {
-            return WeaponType.Rifle;
-        }
-
-        if (backLongGun == WeaponType.Shotgun && hasShotgun)
-        {
-            return WeaponType.Shotgun;
-        }
-
-        global::WeaponType selectedValue10;
-        if (hasShotgun)
-        {
-            selectedValue10 = WeaponType.Shotgun;
-        }
-        else
-        {
-            selectedValue10 = WeaponType.Rifle;
-        }
-
-        return selectedValue10;
+        return null;
     }
 
     private void RefreshBackLongGunVisuals()
     {
+        if (springfieldWaitingForContact)
+        {
+            SetExclusiveBackLongGun(WeaponType.SpringfieldM1903);
+            return;
+        }
+
         SetExclusiveBackLongGun(ResolveBackLongGun());
     }
 
@@ -1053,7 +1278,11 @@ public partial class LeonWeaponVisualController : MonoBehaviour
                 && inventoryManager != null && inventoryManager.HasItem("pistol"));
             return;
         }
-        bool shouldShow = currentWeapon == WeaponType.Rifle || currentWeapon == WeaponType.Shotgun;
+        bool shouldShow = currentWeapon == WeaponType.Rifle
+            || currentWeapon == WeaponType.Shotgun
+            || currentWeapon == WeaponType.SpringfieldM1903
+            || currentWeapon == WeaponType.RiotGun
+            || currentWeapon == WeaponType.Stingray;
         SetHolsteredPistolVisible(shouldShow);
     }
 
@@ -1070,7 +1299,11 @@ public partial class LeonWeaponVisualController : MonoBehaviour
 
     private void RefreshBackLongGunVisualsForHolsteredWeapon(WeaponType holsteredWeapon, WeaponType pendingWeapon)
     {
-        if ((holsteredWeapon != WeaponType.Rifle && holsteredWeapon != WeaponType.Shotgun) || !HasOwnedLongGun(holsteredWeapon))
+        bool isLongGun = holsteredWeapon == WeaponType.Rifle
+            || holsteredWeapon == WeaponType.Shotgun
+            || holsteredWeapon == WeaponType.SpringfieldM1903
+            || holsteredWeapon == WeaponType.RiotGun || holsteredWeapon == WeaponType.Stingray;
+        if (!isLongGun || !HasOwnedLongGun(holsteredWeapon))
         {
             RefreshBackLongGunVisuals();
             return;
@@ -1091,6 +1324,31 @@ public partial class LeonWeaponVisualController : MonoBehaviour
     {
         SetBackRifleVisible(weapon == WeaponType.Rifle);
         SetBackShotgunVisible(weapon == WeaponType.Shotgun);
+        SetBackSpringfieldVisible(weapon == WeaponType.SpringfieldM1903);
+        if (riotGunBack != null)
+        {
+            riotGunBack.SetActive(weapon == WeaponType.RiotGun);
+        }
+        if (stingrayBack != null)
+        {
+            stingrayBack.SetActive(weapon == WeaponType.Stingray);
+        }
+    }
+
+    private void SetBackSpringfieldVisible(bool visible)
+    {
+        if (springfieldBackRenderers == null)
+        {
+            return;
+        }
+
+        for (int index = 0; index < springfieldBackRenderers.Length; index++)
+        {
+            if (springfieldBackRenderers[index] != null)
+            {
+                springfieldBackRenderers[index].enabled = visible;
+            }
+        }
     }
 
     private void ResetKnifeTiming()
@@ -1102,6 +1360,25 @@ public partial class LeonWeaponVisualController : MonoBehaviour
 
     private void SetWeaponVisible(WeaponType type, bool visible)
     {
+        if (ProjectileBase.IsThrowable(type))
+        {
+            SetHeldThrowableVisible(type, visible);
+            return;
+        }
+
+        if (type == WeaponType.RiotGun || type == WeaponType.Stingray)
+        {
+            if (TryGetComponent(out LeonWeaponHandler holder))
+            {
+                WeaponBase weapon = holder.GetWeapon(type);
+                if (weapon != null && weapon.VisualModel != null)
+                {
+                    weapon.VisualModel.SetActive(visible);
+                }
+            }
+            return;
+        }
+
         GameObject[] objects;
         Renderer[] renderers;
         if (type == WeaponType.Pistol)
@@ -1118,6 +1395,11 @@ public partial class LeonWeaponVisualController : MonoBehaviour
         {
             objects = shotgunVisualObjects;
             renderers = shotgunVisualRenderers;
+        }
+        else if (type == WeaponType.SpringfieldM1903)
+        {
+            objects = springfieldVisualObjects;
+            renderers = springfieldVisualRenderers;
         }
         else if (type == WeaponType.Knife)
         {
@@ -1266,6 +1548,11 @@ public partial class LeonWeaponVisualController : MonoBehaviour
 
     private static bool IsGunWeapon(WeaponType weapon)
     {
-        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        return weapon == WeaponType.Pistol
+            || weapon == WeaponType.Rifle
+            || weapon == WeaponType.Shotgun
+            || weapon == WeaponType.SpringfieldM1903
+            || weapon == WeaponType.RiotGun
+            || weapon == WeaponType.Stingray;
     }
 }

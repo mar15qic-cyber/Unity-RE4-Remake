@@ -48,6 +48,7 @@ public sealed partial class EnemyAnimationAdapter
     {
         ResetNativeFootContacts();
         nativeGaitEdge = null;
+        ClearNativeTurnState(false);
         SetNativeGaitPace(0);
         if (armed)
         {

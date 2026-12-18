@@ -105,12 +105,29 @@ public class ChainsawManAnimationBridge : MonoBehaviour
     /// <summary>本次威慑动作是否已经完成。</summary>
     public bool TauntActionFinished { get; private set; }
 
+    private bool prepareWhiteboxAssist;
+
+    internal void PrepareWhiteboxAssist()
+    {
+        if (gameObject.scene.path == "Assets/Scenes/EnemyCombatWhitebox.unity")
+        {
+            prepareWhiteboxAssist = true;
+        }
+    }
+
     void Start()
     {
         anim = GetComponent<Animator>();
         ResolveChainsawDamageOrigin();
         EnsureChainsawLoopSource();
         ResetRuntimeState();
+        // 专项预览在第一次行为树决策前就进入已完成入场的状态。
+        if (prepareWhiteboxAssist)
+        {
+            prepareWhiteboxAssist = false;
+            OnChainsawStartComplete();
+            CompleteIntroTaunt();
+        }
     }
 
     void OnEnable()
@@ -127,6 +144,7 @@ public class ChainsawManAnimationBridge : MonoBehaviour
 
     void OnDisable()
     {
+        prepareWhiteboxAssist = false;
         if (deathShutdownRoutine != null)
         {
             StopCoroutine(deathShutdownRoutine);

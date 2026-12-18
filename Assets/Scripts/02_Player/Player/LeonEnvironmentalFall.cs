@@ -24,6 +24,14 @@ public sealed class LeonEnvironmentalFall : MonoBehaviour
     private Vector3 direction;
     private float elapsed;
     private bool landed;
+    private bool usesImpactMotion;
+    private float impactDuration;
+    private float landingTime;
+    private AnimationClip frontImpact;
+    private AnimationClip frontLeftImpact;
+    private AnimationClip frontRightImpact;
+    private AnimationClip rearLeftImpact;
+    private AnimationClip rearRightImpact;
     private PlayableGraph graph;
     private AnimationPlayableOutput output;
 
@@ -33,6 +41,11 @@ public sealed class LeonEnvironmentalFall : MonoBehaviour
 
     private void Start()
     {
+        frontImpact = Resources.Load<AnimationClip>("Impact/0160");
+        frontLeftImpact = Resources.Load<AnimationClip>("Impact/0150");
+        frontRightImpact = Resources.Load<AnimationClip>("Impact/0152");
+        rearLeftImpact = Resources.Load<AnimationClip>("Impact/0156");
+        rearRightImpact = Resources.Load<AnimationClip>("Impact/0158");
         player = GetComponent<LeonController>();
         actions = GetComponent<LeonAnimationActionCoordinator>();
         motion = GetComponent<LeonActionMotionDriver>();
@@ -43,6 +56,32 @@ public sealed class LeonEnvironmentalFall : MonoBehaviour
             hip = AnimatorBoneBindings.Resolve(animator, HumanBodyBones.Hips);
             hipOffset = new EnvironmentPoseOffset(hip);
         }
+    }
+
+    private AnimationClip SelectImpactMotion(Vector3 source)
+    {
+        landingTime = 0.4f;
+        if (source.z < 0f)
+        {
+            if (source.x < 0f)
+            {
+                landingTime = 0.67f;
+                return rearLeftImpact;
+            }
+
+            landingTime = 0.76f;
+            return rearRightImpact;
+        }
+
+        if (Mathf.Abs(source.x) < 0.35f)
+        {
+            return frontImpact;
+        }
+        if (source.x < 0f)
+        {
+            return frontLeftImpact;
+        }
+        return frontRightImpact;
     }
 
     internal bool TryStart(Vector3 away)
@@ -71,10 +110,23 @@ public sealed class LeonEnvironmentalFall : MonoBehaviour
             weapon.SetTraversalWeaponVisible(false);
         }
 
-        if (fallClip != null)
+        AnimationClip selected = SelectImpactMotion(transform.InverseTransformDirection(-direction));
+        usesImpactMotion = selected != null && animator != null && !animator.isHuman;
+        if (usesImpactMotion)
+        {
+            impactDuration = selected.length;
+        }
+        else
+        {
+            selected = fallClip;
+            impactDuration = 1.55f;
+            landingTime = 0.42f;
+        }
+
+        if (selected != null)
         {
             graph = PlayableGraph.Create("牛撞倒地动作");
-            var clip = AnimationClipPlayable.Create(graph, fallClip);
+            var clip = AnimationClipPlayable.Create(graph, selected);
             clip.SetApplyFootIK(false);
             output = AnimationPlayableOutput.Create(graph, "倒地", animator);
             output.SetAnimationStreamSource(AnimationStreamSource.PreviousInputs);
@@ -121,28 +173,32 @@ public sealed class LeonEnvironmentalFall : MonoBehaviour
         }
 
         elapsed += Time.deltaTime;
-        if (!landed && elapsed >= 0.42f)
+        if (!landed && elapsed >= landingTime)
         {
             landed = true;
-            if (landSound != null && AudioManager.HasInstance)
+            if (AudioManager.HasInstance)
             {
-                AudioManager.Instance.Play3D(landSound, transform.position);
+                bool sounded = AudioManager.Instance.PlayBodyGround(transform, false, Physics.DefaultRaycastLayers);
+                if (!sounded && landSound != null)
+                {
+                    AudioManager.Instance.Play3D(landSound, transform.position);
+                }
             }
         }
 
-        if (elapsed >= 1.55f)
+        if (elapsed >= impactDuration)
         {
             Finish(false);
         }
         else if (graph.IsValid())
         {
-            output.SetWeight(Mathf.Min(Mathf.Clamp01(elapsed * 6f), Mathf.Clamp01((1.55f - elapsed) * 3f)));
+            output.SetWeight(Mathf.Min(Mathf.Clamp01(elapsed * 6f), Mathf.Clamp01((impactDuration - elapsed) * 3f)));
         }
     }
 
     private void LateUpdate()
     {
-        if (transaction == 0)
+        if (transaction == 0 || usesImpactMotion)
         {
             return;
         }

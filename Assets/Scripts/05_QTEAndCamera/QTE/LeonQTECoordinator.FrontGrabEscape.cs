@@ -42,6 +42,17 @@ public partial class LeonQTECoordinator
         urgent = false;
         knife = null;
         target = null;
+        if (IsJawCapture)
+        {
+            if (phase != QTEPhase.WaitingForInput || participant == null || !participant.IsAlive || pairedKnife != null)
+            {
+                return false;
+            }
+            knife = ReadJawKnife();
+            target = participant.Root;
+            urgent = true;
+            return knife != null;
+        }
         if (!FrontGrabInputOpen || frontGrabChoice != FrontGrabChoice.None || participant == null || !participant.IsAlive)
         {
             return false;
@@ -61,7 +72,7 @@ public partial class LeonQTECoordinator
         progress = 0f;
         urgent = false;
         text = string.Empty;
-        if (!IsActive || phase != QTEPhase.WaitingForInput || remainingTime <= 0f || cleanupRunning)
+        if (IsJawCapture || !IsActive || phase != QTEPhase.WaitingForInput || remainingTime <= 0f || cleanupRunning)
         {
             return false;
         }
@@ -155,6 +166,16 @@ public partial class LeonQTECoordinator
 
     internal bool SubmitFrontGrabKnife(int session)
     {
+        if (IsJawCapture)
+        {
+            if (session != activeSessionId || phase != QTEPhase.WaitingForInput || remainingTime <= 0f
+                || cleanupRunning || pairedKnife != null || Time.timeScale <= 0f)
+            {
+                return false;
+            }
+            pairedKnife = ReadJawKnife();
+            return pairedKnife != null;
+        }
         if (!FrontGrabInputOpen || session != activeSessionId)
         {
             return false;

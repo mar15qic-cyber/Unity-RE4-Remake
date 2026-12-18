@@ -1212,7 +1212,10 @@ global::UnityEngine.InputSystem.InputAction receiverValue11 = sprintAction;
             global::LeonController receiverValue52 = controller;
             if (!global::System.Object.ReferenceEquals(receiverValue52, null))
             {
-                receiverValue52.SetFreeLooking(FreeViewKeyActualHeld);
+                bool scopeActive = controller.CameraController != null
+                    && controller.CameraController.gameplayDriver != null
+                    && controller.CameraController.gameplayDriver.ScopeOverlayWeight > 0.01f;
+                receiverValue52.SetFreeLooking(!scopeActive && FreeViewKeyActualHeld);
             }
         }
 
@@ -1555,6 +1558,12 @@ global::UnityEngine.InputSystem.InputAction receiverValue11 = sprintAction;
 
     void OnFreeLookStart(InputAction.CallbackContext ctx)
     {
+        if (CanUseGameplayInput() && controller != null && controller.CameraController != null
+            && controller.CameraController.gameplayDriver != null
+            && controller.CameraController.gameplayDriver.TryToggleScopeZoom())
+        {
+            return;
+        }
         if (controller)
         {
             controller.SetFreeLooking(true);
@@ -1587,7 +1596,7 @@ global::UnityEngine.InputSystem.InputAction receiverValue11 = sprintAction;
             return;
         }
 
-        if (VillageBellSequence.IsPresenting || weaponWheelOpen)
+        if (VillageBellSequence.IsPresenting || VillageSiegeSequence.IsPresenting || weaponWheelOpen)
         {
             return;
         }
@@ -1654,12 +1663,6 @@ global::UnityEngine.InputSystem.InputAction receiverValue11 = sprintAction;
                 receiverValue67.Sort();
             }
         }
-    }
-
-    internal bool IsEscapeHeld(int session)
-    {
-        return session > 0 && session == activeQteSessionId && escapePressAction != null &&
-            escapePressAction.enabled && escapePressAction.IsPressed();
     }
 
     internal bool HasKnifeEscapeBinding => knifeEscapeAction != null && knifeEscapeAction.controls.Count > 0;

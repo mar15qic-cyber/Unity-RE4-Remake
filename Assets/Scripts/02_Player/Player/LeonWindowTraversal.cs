@@ -180,7 +180,13 @@ public class LeonWindowTraversal : MonoBehaviour
             return;
         }
 
-        if (traversalStarted && Time.time - traversalStartedTime > traversalTimeout)
+        float activeTraversalTimeout = traversalTimeout;
+        if (activePlan.automaticDrop)
+        {
+            activeTraversalTimeout = Mathf.Max(traversalTimeout, 6f);
+        }
+
+        if (traversalStarted && Time.time - traversalStartedTime > activeTraversalTimeout)
         {
             global::LeonAnimationActionCoordinator receiverValue4 = coordinator;
             bool? optionalValue5;
@@ -1171,7 +1177,13 @@ public class LeonWindowTraversal : MonoBehaviour
     private void FinishTraversal(bool reachedDestination)
     {
         bool wasActive = IsTraversing;
-        // wasAutomaticDrop（之前是否自动掉落）：使用位置：LeonWindowTraversal.FinishTraversal(bool)。
+        int finishingTransactionId = activeTransactionId;
+        if (!wasActive && finishingTransactionId <= 0)
+        {
+            return;
+        }
+
+        WindowTraversalPoint finishingWindow = activeWindow;
         bool shouldPlayDeferredHit = hasDeferredHit && controller != null && controller.currentState != LeonState.Dead;
         LeonHitDirection hitDirection = deferredHitDirection;
         LeonHitIntensity hitIntensity = deferredHitIntensity;
@@ -1193,7 +1205,7 @@ public class LeonWindowTraversal : MonoBehaviour
         global::RE4RThirdPersonCamera receiverValue43 = dropCamera;
         if (!global::System.Object.ReferenceEquals(receiverValue43, null))
         {
-            receiverValue43.EndWindowTraversalCamera(activeWindow, true);
+            receiverValue43.EndWindowTraversalCamera(finishingWindow, true);
             receiverValue43.EndDropCamera();
         }
 
@@ -1203,16 +1215,18 @@ public class LeonWindowTraversal : MonoBehaviour
             receiverValue44.SetTraversalWeaponVisible(true);
         }
 
-        if (coordinator != null && activeTransactionId > 0)
+        // 必须在通知协调器收尾前先清空本地翻越状态，防止中断事件回调重入触发无限递归。
+        ClearActiveTraversal();
+
+        if (coordinator != null && finishingTransactionId > 0)
         {
-            coordinator.EndTraversalActionAndRestoreState(activeTransactionId, !reachedDestination);
+            coordinator.EndTraversalActionAndRestoreState(finishingTransactionId, !reachedDestination);
         }
         else if (controller != null && controller.currentState != LeonState.Dead)
         {
             controller.ChangeState(LeonState.Idle);
         }
 
-        ClearActiveTraversal();
         if (wasActive && shouldPlayDeferredHit)
         {
             controller.HandleDeferredTraversalHit(hitDirection, hitIntensity);

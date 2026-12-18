@@ -89,6 +89,16 @@ public class DropManager : Singleton<DropManager>
 
     internal void OnEnemyDeath(Vector3 position, bool allowReserveKnife)
     {
+        if (GameArchitecture.GameModeLaunchContext.IsMercenariesMode)
+        {
+            if (CanRollMercenaryDrop())
+            {
+                RollMercenaryItemDrop(position, false);
+            }
+
+            return;
+        }
+
         if (!CanRollDrop())
         {
             return;
@@ -141,6 +151,16 @@ public class DropManager : Singleton<DropManager>
     /// <param name="includeMoneyDrop">是否同时执行独立金钱随机。</param>
     public void OnContainerBreak(Vector3 position, bool guaranteeItemDrop, bool includeMoneyDrop = true)
     {
+        if (GameArchitecture.GameModeLaunchContext.IsMercenariesMode)
+        {
+            if (CanRollMercenaryDrop())
+            {
+                RollMercenaryItemDrop(position, true);
+            }
+
+            return;
+        }
+
         if (!CanRollDrop())
         {
             return;
@@ -152,6 +172,234 @@ public class DropManager : Singleton<DropManager>
         }
 
         RollItemDrop(position, guaranteeItemDrop);
+    }
+
+    public readonly struct MercenaryDropCandidate
+    {
+        public readonly string ResourcePath;
+        public readonly int MinCount;
+        public readonly int MaxCount;
+        public readonly float Weight;
+
+        public MercenaryDropCandidate(string resourcePath, int minCount, int maxCount, float weight)
+        {
+            ResourcePath = resourcePath;
+            MinCount = minCount;
+            MaxCount = maxCount;
+            Weight = weight;
+        }
+    }
+
+    private static bool CanRollMercenaryDrop()
+    {
+        if (LeonController.Instance == null)
+        {
+            return false;
+        }
+
+        if (LeonController.Instance.currentState == LeonState.Dead)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    internal void RollMercenaryItemDrop(Vector3 position, bool guaranteeItemDrop)
+    {
+        float dropChance;
+        if (guaranteeItemDrop)
+        {
+            dropChance = 1f;
+        }
+        else
+        {
+            dropChance = 0.82f;
+        }
+
+        if (Random.value > dropChance)
+        {
+            return;
+        }
+
+        bool hasPistol = false;
+        bool hasShotgun = false;
+        bool hasRifle = false;
+        int knifeCount = 0;
+
+        InventoryManager inv = InventoryManager.Instance;
+        if (inv != null && inv.Model != null)
+        {
+            IReadOnlyList<GridItem> items = inv.Model.GetItems();
+            for (int index = 0; index < items.Count; index++)
+            {
+                GridItem entry = items[index];
+                if (entry == null || entry.item == null || entry.count <= 0)
+                {
+                    continue;
+                }
+
+                if (entry.item.itemType == ItemType.Weapon)
+                {
+                    WeaponType wt = entry.item.weaponType;
+                    if (wt == WeaponType.Pistol)
+                    {
+                        hasPistol = true;
+                    }
+                    else if (wt == WeaponType.Shotgun || wt == WeaponType.RiotGun)
+                    {
+                        hasShotgun = true;
+                    }
+                    else if (wt == WeaponType.Rifle || wt == WeaponType.SpringfieldM1903 || wt == WeaponType.Stingray)
+                    {
+                        hasRifle = true;
+                    }
+                    else if (wt == WeaponType.Knife)
+                    {
+                        knifeCount++;
+                    }
+                }
+            }
+        }
+        else
+        {
+            hasPistol = true;
+            hasShotgun = true;
+            hasRifle = true;
+            knifeCount = 1;
+        }
+
+        bool lowHealth = false;
+        LeonController leon = LeonController.Instance;
+        if (leon != null && leon.Health != null && leon.Health.MaxHealth > 0f)
+        {
+            if (leon.Health.CurrentHealth / leon.Health.MaxHealth < 0.55f)
+            {
+                lowHealth = true;
+            }
+        }
+
+        MercenaryDropCandidate chosen = PickMercenaryDropCandidate(
+            hasPistol,
+            hasShotgun,
+            hasRifle,
+            knifeCount,
+            lowHealth,
+            Random.value);
+        if (string.IsNullOrEmpty(chosen.ResourcePath))
+        {
+            return;
+        }
+
+        ItemData itemData = Resources.Load<ItemData>(chosen.ResourcePath);
+        if (itemData == null)
+        {
+            return;
+        }
+
+        int amount = Random.Range(chosen.MinCount, chosen.MaxCount + 1);
+        SpawnItemPickup(itemData, amount, position);
+    }
+
+    public static MercenaryDropCandidate PickMercenaryDropCandidate(
+        bool hasPistol,
+        bool hasShotgun,
+        bool hasRifle,
+        int knifeCount,
+        bool lowHealth,
+        float normalizedRoll)
+    {
+        List<MercenaryDropCandidate> list = new List<MercenaryDropCandidate>(10);
+        if (hasPistol)
+        {
+            list.Add(new MercenaryDropCandidate("Items/PistolAmmo", 10, 15, 28f));
+        }
+
+        if (hasShotgun)
+        {
+            float shotgunWeight;
+            if (!hasPistol)
+            {
+                shotgunWeight = 44f;
+            }
+            else
+            {
+                shotgunWeight = 26f;
+            }
+
+            list.Add(new MercenaryDropCandidate("Items/ShotgunAmmo", 4, 6, shotgunWeight));
+        }
+
+        if (hasRifle)
+        {
+            float rifleWeight;
+            if (!hasPistol)
+            {
+                rifleWeight = 42f;
+            }
+            else
+            {
+                rifleWeight = 24f;
+            }
+
+            list.Add(new MercenaryDropCandidate("Items/RifleAmmo", 3, 5, rifleWeight));
+        }
+
+        list.Add(new MercenaryDropCandidate("Items/frag_grenade", 1, 1, 14f));
+        list.Add(new MercenaryDropCandidate("Items/flash_grenade", 1, 1, 12f));
+
+        float herbWeight;
+        float sprayWeight;
+        if (lowHealth)
+        {
+            herbWeight = 24f;
+            sprayWeight = 10f;
+        }
+        else
+        {
+            herbWeight = 12f;
+            sprayWeight = 5f;
+        }
+
+        list.Add(new MercenaryDropCandidate("Items/GreenHerb", 1, 1, herbWeight));
+        list.Add(new MercenaryDropCandidate("Items/FirstAidSpray", 1, 1, sprayWeight));
+
+        float knifeWeight;
+        if (knifeCount <= 1)
+        {
+            knifeWeight = 8f;
+        }
+        else
+        {
+            knifeWeight = 2f;
+        }
+
+        list.Add(new MercenaryDropCandidate("Items/BootKnife", 1, 1, knifeWeight));
+        list.Add(new MercenaryDropCandidate("Items/KitchenKnife", 1, 1, knifeWeight));
+
+        float total = 0f;
+        for (int index = 0; index < list.Count; index++)
+        {
+            total += list[index].Weight;
+        }
+
+        if (total <= 0f)
+        {
+            return default(MercenaryDropCandidate);
+        }
+
+        float target = Mathf.Clamp01(normalizedRoll) * total;
+        float acc = 0f;
+        for (int index = 0; index < list.Count; index++)
+        {
+            acc += list[index].Weight;
+            if (target <= acc)
+            {
+                return list[index];
+            }
+        }
+
+        return list[list.Count - 1];
     }
 
     /// <summary>死亡与容器入口共用的资格判断，确保掉落表可用且当前玩家不处于死亡状态。</summary>

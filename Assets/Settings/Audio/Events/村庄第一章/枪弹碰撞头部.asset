@@ -16,6 +16,18 @@ MonoBehaviour:
   - clip: {fileID: 8300000, guid: e4304494cff80cd4a9ba1c3f05d8beb0, type: 3}
     enabled: 1
     weight: 1
+  - clip: {fileID: 8300000, guid: 25226f27b0ca61f45b69594df434b1d2, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 455b5b4e3b43fa140a01cd41cd656917, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 4ccf7cf23469b804ca8883d982602d20, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: c862af3a1dcf1944ba71bf23d943ab56, type: 3}
+    enabled: 1
+    weight: 1
   selectionMode: 0
   baseVolume: 0.68
   volumeRange: {x: 1, y: 1}
@@ -25,6 +37,7 @@ MonoBehaviour:
   minDistance: 1
   maxDistance: 16
   rolloffMode: 1
+  stereoNearDistance: 0
   priority: 62
   cooldown: 0
   maxConcurrent: 8
@@ -33,3 +46,5 @@ MonoBehaviour:
   mixerGroupPath: 
   voicePriority: 1
   warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

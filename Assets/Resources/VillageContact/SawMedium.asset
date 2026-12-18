@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: SawMedium
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 2bb1d73cba6612346899e9744d454808, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 02da1fba20f5c4e49a59a4db555e9558, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 301c681514368444ea481bf65a836d2a, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: e9e07d07080a2e245b26894bc01b966f, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 198414fc78dd08340ad2c9e3050b32b0, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 1b3e1d1b39dd6a04295e605bac347da1, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.73
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 16
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 80
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 6
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

@@ -11,27 +11,105 @@ using UnityEngine;
 /// </summary>
 [RequireComponent(typeof(PathAgent))]
 [RequireComponent(typeof(Animator))]
-public partial class VillagerController : MonoBehaviour, IDamageable
+public partial class VillagerController : MonoBehaviour, IDamageable, IEnemyDoorwayTraversalHost, GameArchitecture.IEnemyFlashReactionReceiver
 {
-    // 门洞通行必须是独立的短生命周期流程，不能仅靠“是否正在穿门”
-    // 一个布尔值与普通追击互相猜测。三号屋上楼入口仍使用同一阶段名，
-    // 但由其专用路线负责目标点与楼梯交接。
-    private enum PursuitIngressPhase
+    private const float attackRangeEpsilon = 0.02f;
+
+    [Header("独立门洞通行组件")]
+    [Tooltip("门洞排队、方向锁与三号屋 Door03 入口通行独立组件。")]
+    public EnemyDoorwayTraversal doorwayTraversal;
+
+    private EnemyDoorwayTraversal ResolveExistingDoorwayTraversal()
     {
-        None,
-        Approach,
-        WaitingForPassage,
-        Crossing,
-        ClearingEntrance
+        if (doorwayTraversal == null)
+        {
+            doorwayTraversal = GetComponent<EnemyDoorwayTraversal>();
+        }
+
+        if (doorwayTraversal != null && !doorwayTraversal.IsBoundToHost(this))
+        {
+            doorwayTraversal.BindHost(this);
+        }
+
+        return doorwayTraversal;
     }
 
-    private const float attackRangeEpsilon = 0.02f;
-    private DoorController hasRegisterDoorway;
-    private GameArchitecture.TraversalToken doorwayTraversalToken;
-    internal DoorController CurrentDoorway => pursuitIngressDoor;
-    internal int DoorwaySourceSide => pursuitIngressSourceSide;
-    internal bool DoorwayTraverseMiddle => pursuitIngressCrossing;
-    internal HouseThreeTraversalGeometry CurrentStairTraversal => door03TraversalRoute;
+    internal EnemyDoorwayTraversal DoorwayTraversal
+    {
+        get
+        {
+            EnemyDoorwayTraversal resolved = ResolveExistingDoorwayTraversal();
+            if (resolved == null)
+            {
+                resolved = gameObject.AddComponent<EnemyDoorwayTraversal>();
+                resolved.BindHost(this);
+                doorwayTraversal = resolved;
+            }
+
+            return resolved;
+        }
+    }
+
+    internal DoorController CurrentDoorway
+    {
+        get
+        {
+            EnemyDoorwayTraversal current = ResolveExistingDoorwayTraversal();
+            if (current != null)
+            {
+                return current.CurrentDoorway;
+            }
+
+            return null;
+        }
+    }
+
+    internal int DoorwaySourceSide
+    {
+        get
+        {
+            EnemyDoorwayTraversal current = ResolveExistingDoorwayTraversal();
+            if (current != null)
+            {
+                return current.DoorwaySourceSide;
+            }
+
+            return 0;
+        }
+    }
+
+    internal bool DoorwayTraverseMiddle
+    {
+        get
+        {
+            EnemyDoorwayTraversal current = ResolveExistingDoorwayTraversal();
+            if (current != null)
+            {
+                return current.IsCrossingDoorway;
+            }
+
+            return false;
+        }
+    }
+
+    internal HouseThreeTraversalGeometry CurrentStairTraversal
+    {
+        get
+        {
+            EnemyDoorwayTraversal current = ResolveExistingDoorwayTraversal();
+            if (current != null)
+            {
+                return current.CurrentHouseThreeRoute;
+            }
+
+            return null;
+        }
+    }
+
+    internal static int ResolveDoor03ExteriorSourceSide(HouseThreeTraversalGeometry route)
+    {
+        return EnemyDoorwayTraversal.ResolveDoor03ExteriorSourceSide(route);
+    }
 
     private static readonly int HashMoveSpeed = Animator.StringToHash("MoveSpeed");
     private static readonly int HashLocomotionPlaybackRate = Animator.StringToHash("LocomotionPlaybackRate");
@@ -92,6 +170,50 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     private static readonly int HashAttack03State = Animator.StringToHash("Attack03");
     [Header("属性")]
     public float maxHealth = 50f;
+
+    private float originalMercenaryHealth;
+    private bool mercenaryElite;
+    internal bool IsMercenarySpawn => originalMercenaryHealth > 0f;
+
+    internal float RevivalBaseHealth
+    {
+        get
+        {
+            if (IsMercenarySpawn)
+            {
+                return originalMercenaryHealth;
+            }
+            return maxHealth;
+        }
+    }
+
+    internal bool IsMercenarySpecialPhase
+    {
+        get
+        {
+            if (mercenaryElite || IsPhaseFourPlagaActive)
+            {
+                return true;
+            }
+            return healthModule != null && healthModule.LifePhase == GameArchitecture.EnemyLifePhase.Revived;
+        }
+    }
+
+    // 佣兵生成器在首次 Start 前设置，回池时先恢复模板生命再重置生命模块。
+    internal void ConfigureMercenarySpawn(bool elite)
+    {
+        if (IsMercenarySpawn)
+        {
+            return;
+        }
+        originalMercenaryHealth = maxHealth;
+        mercenaryElite = elite || missionEnemyType == MissionEnemyType.Sawman;
+        if (!mercenaryElite)
+        {
+            maxHealth = originalMercenaryHealth * DamageResolutionModule.MercenaryEnemyHealthScale;
+        }
+    }
+
     public float currentHealth
     {
         get
@@ -352,21 +474,6 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     public float actionSafetyTimeout = 4.5f;
     [Min(0f)]
     public float standUpStabilizationDuration = 0.18f;
-    [Header("敌人开门")]
-    public bool enableAIDoorOpening = true;
-    [Min(0.1f)]
-    public float doorOpenProbeDistance = 1.15f;
-    [Min(0.1f)]
-    public float doorOpenProbeRadius = 1.35f;
-    [Range(1f, 180f)]
-    public float doorOpenProbeAngle = 115f;
-    [Min(0.05f)]
-    public float doorOpenProbeInterval = 0.35f;
-    /// <summary>队首越过门洞平面后，至少离开此深度才释放下一名敌人。</summary>
-    [Header("门洞通行")]
-    [Tooltip("队首越过门洞平面后，至少离开此深度才释放下一名敌人。")]
-    [Min(0.2f)]
-    public float pursuitIngressReleaseDepth = 0.42f;
     [Header("感知与警觉")]
     [Range(30f, 180f)]
     public float sightAngle = 110f;
@@ -513,6 +620,43 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             if (combatModule != null)
             {
                 return combatModule.NativeCombatActive;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>只读查询当前是否处于狭窄通路、门洞队列或近战攻击圈边界（豁免原生大角度转向动画）。</summary>
+    internal bool IsNativeTurnExempted
+    {
+        get
+        {
+            if (IsNavigationTraversalProtected || CurrentDoorway != null)
+            {
+                return true;
+            }
+
+            if (DoorwayTraversal != null && DoorwayTraversal.OwnsIngressLane())
+            {
+                return true;
+            }
+
+            if (agent != null && agent.RequiresPrecisePathFollowing)
+            {
+                return true;
+            }
+
+            if (IsInsideTraversalBottleneck(Vector3.zero))
+            {
+                return true;
+            }
+
+            if (CurrentState == VillagerState.Chase
+                && CurrentMovementMode == EnemyMovementMode.StandingPathRootMotion
+                && Player != null
+                && PlayerDistance <= StandingApproachRange + 0.15f)
+            {
+                return true;
             }
 
             return false;
@@ -1421,23 +1565,11 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     private LeonController cachedPlayer;
     private float nextPlayerRecoveryTime;
     private float nextManagerRegistrationTime;
-    private float nextDoorOpenProbeTime;
     private Coroutine externalKnockbackRoutine;
     /// <summary>上一次稳定站立移动方向。</summary>
     private Vector3 lastStableStandingMoveDirection;
     private int standingPathDirectionFrame = -1;
     private Vector3 standingPathDirectionForFrame;
-    private DoorController pursuitIngressDoor;
-    private DoorController completedPursuitIngressDoor;
-    private int pursuitIngressSourceSide;
-    private bool pursuitIngressCrossing;
-    private PursuitIngressPhase pursuitIngressPhase;
-    private DoorController pursuitIngressProgressDoor;
-    private Vector3 pursuitIngressProgressPosition;
-    /// <summary>追击入口上一次进度时间。</summary>
-    private float pursuitIngressLastProgressTime = float.NegativeInfinity;
-    /// <summary>是否门03室内转向通过的。</summary>
-    private bool door03InteriorTurnPassed;
     private int pendingPursuitRegionVersion = -1;
     private int appliedPursuitRegionVersion = -1;
     /// <summary>待处理追击区域玩家位置。</summary>
@@ -1641,8 +1773,24 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     private ChainsawManAnimationBridge chainsawBridge;
     private VillagerQTEParticipant qteParticipant;
     private CapsuleCollider movementCollider;
-    [Header("场景通路引用")]
-    public HouseThreeTraversalGeometry door03TraversalRoute;
+
+    public HouseThreeTraversalGeometry door03TraversalRoute
+    {
+        get
+        {
+            EnemyDoorwayTraversal current = ResolveExistingDoorwayTraversal();
+            if (current != null)
+            {
+                return current.EnsureHouseThreeRouteBound();
+            }
+
+            return HouseThreeTraversalGeometry.Active;
+        }
+        set
+        {
+            DoorwayTraversal.BindHouseThreeRoute(value);
+        }
+    }
     private float standUpStabilizationEndsAt
     {
         get
@@ -1784,6 +1932,18 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     }
 
     public bool IsPlayerInAttackRange => IsPlayerWithinBodyContactRange();
+    internal float EstimatedWindup
+    {
+        get
+        {
+            if (combatModule != null)
+            {
+                return combatModule.EstimatedWindup;
+            }
+            return .7f;
+        }
+    }
+
     public bool IsAttackReady => Time.time - lastAttackTime >= attackCooldown;
     public float Awareness => awareness;
     public bool IsFullyAwareOfPlayer => fullyAwareOfPlayer;
@@ -1859,7 +2019,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     }
 
     public bool IsQTEControlled => qteParticipant != null && qteParticipant.IsControllingEnemyAI;
-    public bool IsNavigationTraversalProtected => (specialTraversal != null && specialTraversal.IsMovementProtected) || pursuitIngressCrossing;
+    public bool IsNavigationTraversalProtected => (specialTraversal != null && specialTraversal.IsMovementProtected) || DoorwayTraverseMiddle;
     internal bool NeedsCombatTraversal()
     {
         LeonController player = Player;
@@ -1868,14 +2028,14 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             return false;
         }
 
-        if (IsNavigationTraversalProtected || pursuitIngressDoor != null ||
+        if (IsNavigationTraversalProtected || CurrentDoorway != null ||
             (specialTraversal != null && specialTraversal.HasPendingTraversalPlan) ||
             !IsPlayerWithinCombatVerticalRange(player))
         {
             return true;
         }
 
-        return TryResolveCurrentPursuitRegions(player.transform.position, out int enemyRegion, out int targetRegion) &&
+        return DoorwayTraversal.TryResolveCurrentPursuitRegions(player.transform.position, out int enemyRegion, out int targetRegion) &&
             enemyRegion != targetRegion;
     }
 
@@ -2087,7 +2247,8 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         chainsawBridge = GetComponent<ChainsawManAnimationBridge>();
         qteParticipant = GetComponent<VillagerQTEParticipant>();
         movementCollider = GetComponent<CapsuleCollider>();
-        BindingTraversalGeometry();
+        DoorwayTraversal.BindHost(this);
+        DoorwayTraversal.EnsureHouseThreeRouteBound();
         if (colliderCtrl == null)
         {
             colliderCtrl = gameObject.AddComponent<EnemyColliderController>();
@@ -2157,6 +2318,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         }
 
         SetMovementMode(EnemyMovementMode.FullyStopped);
+        InitializePhaseFourParticipants();
         if (assassinationShowcaseIdle)
         {
             BeginIdle();
@@ -2173,6 +2335,10 @@ public partial class VillagerController : MonoBehaviour, IDamageable
 
     void OnEnable()
     {
+        if (animationPresenter != null)
+        {
+            animationPresenter.BeginVoiceRental();
+        }
         ResetPursuitProgress();
         localAvoidanceModule.ResetForPool();
         if (IsRuntimeInitialized && !IsDead)
@@ -2190,7 +2356,11 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     void OnDestroy()
     {
         LeonPlayerStairRampRuntime.RemoveCharacter(this);
-        UnregisterPursuitIngressWaiter();
+        EnemyDoorwayTraversal existingDoorway = ResolveExistingDoorwayTraversal();
+        if (existingDoorway != null)
+        {
+            existingDoorway.UnregisterWaiter();
+        }
         global::HouseThreeRegionNavigation receiverValue76 = HouseThreeRegionNavigation.Current;
         if (!global::System.Object.ReferenceEquals(receiverValue76, null))
         {
@@ -2254,7 +2424,12 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             EndAttack();
         }
 
-        UnregisterPursuitIngressWaiter();
+        EnemyDoorwayTraversal existingDoorway = ResolveExistingDoorwayTraversal();
+        if (existingDoorway != null)
+        {
+            existingDoorway.UnregisterWaiter();
+        }
+
         global::HouseThreeRegionNavigation receiverValue79 = HouseThreeRegionNavigation.Current;
         if (!global::System.Object.ReferenceEquals(receiverValue79, null))
         {
@@ -2272,6 +2447,11 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         if (IsRuntimeInitialized && IsDead && combatModule != null)
         {
             combatModule.TickNativeDeathPresentation();
+            // 死亡后普通逻辑会提前返回。继续完成持械层渐退和已投出物的模拟。
+            if (phaseFourPlagaActive || UsesPitchfork || phaseFourRangedHost != null)
+            {
+                TickPhaseFourParticipants(Time.deltaTime);
+            }
         }
         if (IsRuntimeInitialized && !corpsePhysics.Active && externalKnockbackRoutine == null && GroundMovementSolver.HasCombatSupportLoss
             && !IsNavigationTraversalProtected && !IsQTEControlled && !combatModule.NativeCombatActive && !combatModule.NativeDeathActive)
@@ -2315,6 +2495,8 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         {
             return;
         }
+
+        TickPhaseFourParticipants(Time.deltaTime);
 
         if (combatModule != null && combatModule.TickNativeCombat())
         {
@@ -2414,6 +2596,8 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         {
             combatModule.ApplyLegTrapFootPin();
         }
+
+        LateTickPhaseFourParticipants(Time.deltaTime);
     }
 
     /// <summary>
@@ -2431,6 +2615,11 @@ public partial class VillagerController : MonoBehaviour, IDamageable
 
     private void ReconcileStandingPursuitFacingAfterAnimation()
     {
+        if (animationPresenter != null && animationPresenter.IsNativeTurnActive)
+        {
+            return;
+        }
+
         if (CurrentMovementMode != EnemyMovementMode.StandingPathRootMotion || CurrentState != VillagerState.Chase || !ShouldChasePlayer || agent == null || !agent.enabled || agent.isStopped)
         {
             return;
@@ -2456,7 +2645,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
 
         pathDirection.Normalize();
         Vector3 avoidanceFacing = localAvoidanceModule.LastStableAvoidanceDirection;
-        if (standingDirectPursuitForFrame && avoidanceFacing.sqrMagnitude <= 0.0001f)
+        if (standingDirectPursuitForFrame && (avoidanceFacing.sqrMagnitude <= 0.0001f || IsApproachingRearGrab()))
         {
             // 尚未产生避让方向时，沿本帧追击方向恢复朝向。
             // 不能沿用上一帧的同伴避让方向，否则动画完成后仍会把
@@ -2590,10 +2779,11 @@ public partial class VillagerController : MonoBehaviour, IDamageable
 
         LeonController player = Player;
         EnemyAIManager tacticalManager = EnemyAIManager.Instance;
-        if (chainsawBridge != null && player != null && door03TraversalRoute != null &&
-            door03TraversalRoute.entranceDoor != null &&
-            door03TraversalRoute.entranceDoor.IsSiegeDoorBetween(transform.position, player.transform.position) &&
-            TryGetSameLevelPursuitIngressDestination(player.transform.position, out Vector3 siegeApproach))
+        HouseThreeTraversalGeometry stairRoute = DoorwayTraversal.EnsureHouseThreeRouteBound();
+        if (chainsawBridge != null && player != null && stairRoute != null &&
+            stairRoute.entranceDoor != null &&
+            stairRoute.entranceDoor.IsSiegeDoorBetween(transform.position, player.transform.position) &&
+            DoorwayTraversal.TryGetSameLevelPursuitIngressDestination(player.transform.position, out Vector3 siegeApproach))
         {
             if (CurrentState == VillagerState.Attack)
             {
@@ -2656,9 +2846,9 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         if (region != null && player != null && NeedsCombatTraversal() &&
             region.CrossLayerOrIndoorsChase(transform.position, player.transform.position))
         {
-            if (pursuitIngressDoor != null)
+            if (CurrentDoorway != null)
             {
-                ClearPursuitIngress();
+                DoorwayTraversal.ClearIngress();
             }
 
             // 正在比较窗口或等待梯位时，只提交当前图上确实可到达的追击目标。
@@ -2681,7 +2871,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             passageReference = chaseTarget;
         }
 
-        if (TryGetSameLevelPursuitIngressDestination(passageReference, out Vector3 /* 相同级别入口目的地。 */ sameLevelIngressDestination))
+        if (DoorwayTraversal.TryGetSameLevelPursuitIngressDestination(passageReference, out Vector3 sameLevelIngressDestination))
         {
             agent.isStopped = false;
             return agent.SetPursuitDestination(sameLevelIngressDestination);
@@ -2768,757 +2958,6 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         return agent.SetPursuitDestination(chaseTarget);
     }
 
-    /// <summary>
-    /// 玩家与敌人处于同一楼层但分居门两侧时，也必须沿用完整的门洞阶段。
-    /// 包围槽位只负责进屋后的站位，不能让敌人隔着墙直接朝槽位移动。
-    /// </summary>
-    /// <param name="ingressDestination">入口目的地。输出参数，由本入口写入并交给调用方。</param>
-    private bool TryGetSameLevelPursuitIngressDestination(Vector3 targetPosition, out Vector3 ingressDestination)
-    {
-        ingressDestination = targetPosition;
-        // 只要真实区域已经不同，旧的“完成过某扇门”记录就不再具有
-        // 路由权威性。由区域拓扑重新选择第一道通道，避免多门建筑中
-        // 反向复用旧门或继续追逐另一房间的包围点。
-        bool hasPursuitRegions = TryResolveCurrentPursuitRegions(targetPosition, out int /* 敌人区域。 */ enemyRegion, out int /* 目标区域。 */ targetRegion);
-        if (completedPursuitIngressDoor != null && hasPursuitRegions && enemyRegion != targetRegion)
-        {
-            completedPursuitIngressDoor = null;
-        }
-
-        if (pursuitIngressDoor == null && completedPursuitIngressDoor != null)
-        {
-            if (!completedPursuitIngressDoor.isActiveAndEnabled)
-            {
-                completedPursuitIngressDoor = null;
-            }
-            else
-            {
-                Vector3 completedCenter = completedPursuitIngressDoor.PassageCenter;
-                Vector3 completedNormal = completedPursuitIngressDoor.PassageNormal;
-                float enemySide = Vector3.Dot(transform.position - completedCenter, completedNormal);
-                float targetSide = Vector3.Dot(targetPosition - completedCenter, completedNormal);
-                bool remainsInTargetRegion;
-                if (hasPursuitRegions)
-                {
-                    remainsInTargetRegion = enemyRegion == targetRegion;
-                }
-                else
-                {
-                    remainsInTargetRegion = Mathf.Abs(enemySide) <= 0.12f || Mathf.Abs(targetSide) <= 0.12f || Mathf.Sign(enemySide) == Mathf.Sign(targetSide);
-                }
-
-                if (remainsInTargetRegion)
-                {
-                    Vector3 combatTarget = CurrentChaseTarget;
-                    if (DoorController.TryFindPassageTowardDestination(targetPosition, combatTarget, out _))
-                    {
-                        // 敌人与里昂已经处于门的同一侧，但缓存的包围
-                        // 点仍落在另一房间。该点绝不能覆盖当前追击：
-                        // 先直追里昂并使管理器下帧重建同侧包围点，避免
-                        // 敌人刚出门又被旧室内站位拉回去。
-                        global::EnemyAIManager receiverValue84 = // 敌人与里昂已经处于门的同一侧，但缓存的包围
- // 点仍落在另一房间。该点绝不能覆盖当前追击：
-                        // 先直追里昂并使管理器下帧重建同侧包围点，避免
-                        // 敌人刚出门又被旧室内站位拉回去。
-                        EnemyAIManager.Instance;
-                        if (!global::System.Object.ReferenceEquals(receiverValue84, null))
-                        {
-                            receiverValue84.InvalidatePursuitDestination(this);
-                        }
-
-                        ingressDestination = targetPosition;
-                        return true;
-                    }
-
-                    // 敌人与里昂仍位于刚穿过门的同一侧时，当前建筑入口
-                    // 已经完成。此时继续遍历其他门的无限法线平面会把远处
-                    // 建筑误判为下一道入口，导致敌人刚进门便转身离开。
-                    // 返回当前战斗站位作为有效目标，同时保留入口完成记录，
-                    // 避免外层的无入口清理分支在下一帧重新启用错误选门。
-                    ingressDestination = CurrentChaseTarget;
-                    return true;
-                }
-
-                // 里昂重新移动到已完成门的另一侧时，必须先复用刚刚
-                // 穿过的同一扇门进行反向通行。不能先清除记录再在全部
-                // 门中重新猜测：屋内敌人的目标线可能恰好穿过别的门面，
-                // 于是会先朝错误方向折返，表现为里昂已出门而敌人又退回
-                // 屋内。三号屋由既有楼梯专用流程处理，不能在此接管。
-                if (door03TraversalRoute == null)
-                {
-                    door03TraversalRoute = HouseThreeTraversalGeometry.Active;
-                }
-
-                // 计算前缓存的左侧已完成追击入口门。
-                global::UnityEngine.Object leftOperand86 = completedPursuitIngressDoor;
-                // 分支选出的门03通行路线的入口门。
-                global::DoorController selectedValue85;
-                if (door03TraversalRoute != null)
-                {
-                    selectedValue85 = door03TraversalRoute.entranceDoor;
-                }
-                else
-                {
-                    selectedValue85 = null;
-                }
-
-                if (leftOperand86 != (selectedValue85))
-                {
-                    pursuitIngressDoor = completedPursuitIngressDoor;
-                    completedPursuitIngressDoor = null;
-                    pursuitIngressCrossing = false;
-                    pursuitIngressPhase = PursuitIngressPhase.Approach;
-                    if (enemySide >= 0f)
-                    {
-                        pursuitIngressSourceSide = 1;
-                    }
-                    else
-                    {
-                        pursuitIngressSourceSide = -1;
-                    }
-
-                    door03InteriorTurnPassed = false;
-                    ResetPursuitIngressHeadProgress();
-                    return TryGetPursuitIngressDestination(targetPosition, out ingressDestination);
-                }
-
-                completedPursuitIngressDoor = null;
-            }
-        }
-
-        if (pursuitIngressDoor != null)
-        {
-            if (!pursuitIngressDoor.isActiveAndEnabled)
-            {
-                ClearPursuitIngress();
-                return false;
-            }
-
-            // 同层追击中里昂已经回到敌人所在一侧时，门洞阶段必须立即
-            // 失效。不能因为敌人上一帧刚切为穿门就继续把目标锁在门内；
-            // 那会造成里昂在屋外而敌人仍被门洞吸附。
-            {
-                Vector3 targetOffset = targetPosition - pursuitIngressDoor.PassageCenter;
-                targetOffset.y = 0f;
-                float targetSide = Vector3.Dot(targetOffset, pursuitIngressDoor.PassageNormal);
-                bool targetReturnedToSource = (!hasPursuitRegions || enemyRegion == targetRegion) && Mathf.Abs(targetSide) > 0.12f && Mathf.Sign(targetSide) == pursuitIngressSourceSide;
-                if (hasPursuitRegions && PursuitNavigationTopology.TryGetDoorRegions(pursuitIngressDoor, out int /* 正向区域。 */ positiveRegion, out int /* 负值区域。 */ negativeRegion))
-                {
-                    // 屋后地面与室内可能处于门平面的同侧，必须比较门的真实来源区域。
-                    // 敌人刚跨过门平面也不能取消出门，否则会丢掉出口清场阶段并倒退。
-                    int sourceRegion;
-                    if (pursuitIngressSourceSide > 0)
-                    {
-                        sourceRegion = positiveRegion;
-                    }
-                    else
-                    {
-                        sourceRegion = negativeRegion;
-                    }
-
-                    targetReturnedToSource = targetRegion == sourceRegion;
-                }
-
-                if (targetReturnedToSource)
-                {
-                    ClearPursuitIngress();
-                    return false;
-                }
-            }
-
-            return TryGetPursuitIngressDestination(targetPosition, out ingressDestination);
-        }
-
-        DoorController passageDoor;
-        int topologySourceSide;
-        if (hasPursuitRegions)
-        {
-            if (enemyRegion == targetRegion || !PursuitNavigationTopology.TryFindFirstPortal(enemyRegion, targetRegion, out passageDoor, out topologySourceSide))
-            {
-                return false;
-            }
-        }
-        else if (!DoorController.TryFindPassageTowardDestination(transform.position, targetPosition, out passageDoor, out topologySourceSide))
-        {
-            return false;
-        }
-
-        pursuitIngressDoor = passageDoor;
-        completedPursuitIngressDoor = null;
-        pursuitIngressCrossing = false;
-        pursuitIngressPhase = PursuitIngressPhase.Approach;
-        door03InteriorTurnPassed = false;
-        Vector3 targetFromDoor = targetPosition - pursuitIngressDoor.PassageCenter;
-        targetFromDoor.y = 0f;
-        float destinationSide = Vector3.Dot(targetFromDoor, pursuitIngressDoor.PassageNormal);
-        if (Mathf.Abs(destinationSide) <= 0.12f)
-        {
-            ClearPursuitIngress();
-            return false;
-        }
-
-        if (topologySourceSide != 0)
-        {
-            pursuitIngressSourceSide = topologySourceSide;
-        }
-        else
-        {
-            if (destinationSide >= 0f)
-            {
-                pursuitIngressSourceSide = -1;
-            }
-            else
-            {
-                pursuitIngressSourceSide = 1;
-            }
-        }
-
-        return TryGetPursuitIngressDestination(targetPosition, out ingressDestination);
-    }
-
-    private bool TryResolveCurrentPursuitRegions(Vector3 targetPosition, out int enemyRegion, out int targetRegion)
-    {
-        enemyRegion = -1;
-        targetRegion = -1;
-        if (!PursuitNavigationTopology.TryGetRegion(transform.position, out enemyRegion))
-        {
-            return false;
-        }
-
-        LeonController player = Player;
-        EnemyAIManager manager = EnemyAIManager.Instance;
-        bool targetsPlayer = player != null && HorizontalDistance(targetPosition, player.transform.position) <= 0.1f && Mathf.Abs(targetPosition.y - player.transform.position.y) <= 0.1f;
-        if (targetsPlayer && manager != null && manager.TryGetCurrentPlayerPursuitRegion(out targetRegion))
-        {
-            return true;
-        }
-
-        return PursuitNavigationTopology.TryGetRegion(targetPosition, out targetRegion);
-    }
-
-    private bool TryGetPursuitIngressDestination(Vector3 stairApproachDestination, out Vector3 ingressDestination)
-    {
-        ingressDestination = stairApproachDestination;
-        if (door03TraversalRoute == null)
-        {
-            door03TraversalRoute = HouseThreeTraversalGeometry.Active;
-        }
-
-        // 是否目标列表门03楼梯路线。
-        bool targetsDoor03StairRoute = door03TraversalRoute != null && door03TraversalRoute.IsReady && HorizontalDistance(stairApproachDestination, door03TraversalRoute.LowerEntry) <= 1.25f;
-        // 是否持有门03入口。
-        bool holdsDoor03Entrance = door03TraversalRoute != null && door03TraversalRoute.IsReady && pursuitIngressDoor == door03TraversalRoute.entranceDoor;
-        // 是否使用次数门03路线。
-        bool usesDoor03Route = targetsDoor03StairRoute || holdsDoor03Entrance && pursuitIngressSourceSide == ResolveDoor03ExteriorSourceSide(door03TraversalRoute);
-        if (usesDoor03Route && door03TraversalRoute.IsOnInteriorSide(transform.position, 0.16f))
-        {
-            // 仅“已进入门洞穿越阶段后到达门内侧”才算真实进屋。不能只以
-            // 当前位于门内侧判定，否则初始就在室内或被路径投影到门内的
-            bool completedDoorCrossing = pursuitIngressDoor == door03TraversalRoute.entranceDoor && pursuitIngressCrossing;
-            if (completedDoorCrossing)
-            {
-                UnregisterPursuitIngressWaiter();
-            }
-
-            completedPursuitIngressDoor = door03TraversalRoute.entranceDoor;
-            pursuitIngressDoor = null;
-            pursuitIngressSourceSide = 0;
-            pursuitIngressCrossing = false;
-            pursuitIngressPhase = PursuitIngressPhase.None;
-            return false;
-        }
-
-        if (pursuitIngressDoor == null || !pursuitIngressDoor.isActiveAndEnabled)
-        {
-            // 楼梯入口属于固定建筑，先按入口反查唯一最近的门。首次跨层
-            // 追击一律从该门的外侧进入，不能让出生在屋后或路口的敌人
-            // 因与入口恰好落在同一法线侧而绕过进门阶段。
-            if (usesDoor03Route)
-            {
-                pursuitIngressDoor = door03TraversalRoute.entranceDoor;
-                pursuitIngressSourceSide = -1;
-                pursuitIngressPhase = PursuitIngressPhase.Approach;
-                door03InteriorTurnPassed = false;
-            }
-            else
-            {
-                if (!DoorController.TryFindNearestPassageToDestination(stairApproachDestination, out pursuitIngressDoor))
-                {
-                    return false;
-                }
-
-                pursuitIngressPhase = PursuitIngressPhase.Approach;
-            }
-
-            if (completedPursuitIngressDoor == pursuitIngressDoor)
-            {
-                UnregisterPursuitIngressWaiter();
-                pursuitIngressDoor = null;
-                pursuitIngressPhase = PursuitIngressPhase.None;
-                return false;
-            }
-
-            completedPursuitIngressDoor = null;
-            Vector3 passageNormal;
-            if (usesDoor03Route)
-            {
-                passageNormal = door03TraversalRoute.InteriorGate - door03TraversalRoute.DoorGate;
-            }
-            else
-            {
-                passageNormal = pursuitIngressDoor.PassageNormal;
-            }
-
-            passageNormal.y = 0f;
-            if (passageNormal.sqrMagnitude <= 0.0001f)
-            {
-                ClearPursuitIngress();
-                return false;
-            }
-
-            passageNormal.Normalize();
-            if (!usesDoor03Route)
-            {
-                Vector3 destinationOffset = stairApproachDestination - pursuitIngressDoor.PassageCenter;
-                destinationOffset.y = 0f;
-                float destinationSide = Vector3.Dot(destinationOffset, passageNormal);
-                if (Mathf.Abs(destinationSide) <= 0.12f)
-                {
-                    ClearPursuitIngress();
-                    return false;
-                }
-
-                if (destinationSide >= 0f)
-                {
-                    pursuitIngressSourceSide = -1;
-                }
-                else
-                {
-                    pursuitIngressSourceSide = 1;
-                }
-            }
-
-            pursuitIngressCrossing = false;
-            pursuitIngressPhase = PursuitIngressPhase.Approach;
-        }
-
-        Vector3 center;
-        if (usesDoor03Route)
-        {
-            center = door03TraversalRoute.DoorGate;
-        }
-        else
-        {
-            center = pursuitIngressDoor.PassageCenter;
-        }
-
-        Vector3 normal;
-        if (usesDoor03Route)
-        {
-            normal = door03TraversalRoute.InteriorGate - center;
-        }
-        else
-        {
-            normal = pursuitIngressDoor.PassageNormal;
-        }
-
-        normal.y = 0f;
-        if (normal.sqrMagnitude <= 0.0001f)
-        {
-            ClearPursuitIngress();
-            return false;
-        }
-
-        normal.Normalize();
-        Vector3 currentOffset = transform.position - center;
-        currentOffset.y = 0f;
-        float currentSide = Vector3.Dot(currentOffset, normal);
-        float distanceToDoor = currentOffset.magnitude;
-        Vector3 passageTangent;
-        if (usesDoor03Route)
-        {
-            passageTangent = new Vector3(-normal.z, 0f, normal.x);
-        }
-        else
-        {
-            passageTangent = pursuitIngressDoor.PassageTangent;
-        }
-
-        float lateralDistance = Mathf.Abs(Vector3.Dot(currentOffset, passageTangent));
-        float approachDistance;
-        if (usesDoor03Route)
-        {
-            approachDistance = HorizontalDistance(center, door03TraversalRoute.ExteriorGate);
-        }
-        else
-        {
-            approachDistance = Mathf.Max(0.35f, doorOpenProbeDistance * 0.65f);
-        }
-
-        float crossingDistance = Mathf.Max(approachDistance + 0.2f, doorOpenProbeRadius);
-        float bodyRadius = ResolveMovementHazardRadius();
-        float passageHalfWidth;
-        if (usesDoor03Route)
-        {
-            passageHalfWidth = door03TraversalRoute.entranceHalfWidth;
-        }
-        else
-        {
-            passageHalfWidth = pursuitIngressDoor.PassageHalfWidth;
-        }
-
-        float safePassageHalfWidth = Mathf.Max(0.08f, passageHalfWidth - bodyRadius - Mathf.Max(0.01f, movementCollisionSkin));
-        System.Collections.ObjectModel.ReadOnlyCollection<VillagerController> ingressQueue = RegisterPursuitIngressWaiter(pursuitIngressDoor);
-        int queueIndex = Mathf.Max(0, ingressQueue.IndexOf(this));
-        bool isQueueHead = queueIndex == 0;
-        float queueSeparation;
-        if (usesDoor03Route)
-        {
-            queueSeparation = Mathf.Max(door03TraversalRoute.entranceQueueSpacing, bodyRadius * 2f + 0.18f);
-        }
-        else
-        {
-            queueSeparation = Mathf.Max(0.75f, bodyRadius * 2f + 0.18f);
-        }
-
-        if (!pursuitIngressCrossing)
-        {
-            if (isQueueHead)
-            {
-                pursuitIngressPhase = PursuitIngressPhase.Approach;
-            }
-            else
-            {
-                pursuitIngressPhase = PursuitIngressPhase.WaitingForPassage;
-            }
-
-            if (usesDoor03Route)
-            {
-                ingressDestination = door03TraversalRoute.ExteriorGate - normal * (queueIndex * queueSeparation);
-            }
-            else
-            {
-                ingressDestination = center + normal * pursuitIngressSourceSide * (approachDistance + queueIndex * queueSeparation);
-            }
-
-            if (isQueueHead && distanceToDoor <= crossingDistance && !pursuitIngressDoor.IsOpen)
-            {
-                if (pursuitIngressDoor.IsSiegeLatched && chainsawBridge != null && combatModule.CanAttack())
-                {
-                    actionCoordinator.RequestAction(GameArchitecture.ActionKind.Attack, "电锯破门");
-                }
-                else
-                {
-                    pursuitIngressDoor.TryOpenForAI(transform);
-                }
-            }
-
-            float sourceDepth = currentSide * pursuitIngressSourceSide;
-            bool isAlignedWithPassage = lateralDistance <= safePassageHalfWidth && sourceDepth >= -0.08f && sourceDepth <= approachDistance + 0.12f;
-            bool headProgressTimedOut = UpdatePursuitIngressHeadProgress(pursuitIngressDoor, isQueueHead);
-            if (!usesDoor03Route && headProgressTimedOut && TryPromoteBlockingPursuitIngressWaiter(ingressQueue))
-            {
-                queueIndex = Mathf.Max(0, ingressQueue.IndexOf(this));
-                isQueueHead = queueIndex == 0;
-                if (isQueueHead)
-                {
-                    pursuitIngressPhase = PursuitIngressPhase.Approach;
-                }
-                else
-                {
-                    pursuitIngressPhase = PursuitIngressPhase.WaitingForPassage;
-                }
-
-                ingressDestination = center + normal * pursuitIngressSourceSide * (approachDistance + queueIndex * queueSeparation);
-                headProgressTimedOut = false;
-            }
-
-            bool isInsideRecoveryCapture = lateralDistance <= Mathf.Max(passageHalfWidth, safePassageHalfWidth + 0.2f) && sourceDepth >= -0.16f && sourceDepth <= approachDistance + bodyRadius + 0.2f;
-            if (isQueueHead && (isAlignedWithPassage || headProgressTimedOut && isInsideRecoveryCapture) && IsPursuitIngressDirectionAvailable(pursuitIngressDoor, pursuitIngressSourceSide) && pursuitIngressDoor.IsPassageReady)
-            {
-                var doorwayRequest = pursuitIngressDoor.TraversalOccupancy.RequestTraversal(this, pursuitIngressSourceSide, new GameArchitecture.RequestContext("追击门洞通行", actionCoordinator.Identity, pursuitIngressDoor.TraversalOccupancy.TraversalIdentity, actionCoordinator.CurrentHandle.Id));
-                if (!doorwayRequest.HasAccept)
-                {
-                    return false;
-                }
-
-                doorwayTraversalToken = doorwayRequest.Token;
-                pursuitIngressCrossing = true;
-                pursuitIngressPhase = PursuitIngressPhase.Crossing;
-                ResetPursuitIngressHeadProgress();
-                if (usesDoor03Route)
-                {
-                    ingressDestination = door03TraversalRoute.InteriorGate;
-                }
-                else
-                {
-                    ingressDestination = center - normal * pursuitIngressSourceSide * Mathf.Max(0.45f, approachDistance + 0.2f);
-                }
-            }
-
-            if (!isQueueHead && !usesDoor03Route)
-            {
-                Vector3 laneSide = Vector3.Cross(Vector3.up, normal);
-                if (queueIndex % 2 == 0)
-                {
-                    laneSide = -laneSide;
-                }
-
-                Vector3 offsetPoint = ingressDestination + laneSide * Mathf.Min(0.5f, bodyRadius + 0.1f);
-                if (TryResolveReachableNavigationPoint(offsetPoint, out var staggeredPoint) &&
-                    HorizontalDistance(offsetPoint, staggeredPoint) < 0.25f &&
-                    Mathf.Abs(staggeredPoint.y - ingressDestination.y) < 0.18f &&
-                    Vector3.Dot(staggeredPoint - center, normal) * pursuitIngressSourceSide > approachDistance &&
-                    CanMoveDirectlyToNavigationPoint(staggeredPoint))
-                {
-                    // 窄台阶门前需核实偏移点物理支撑高度，避免队列把敌人推下台阶侧缘。
-                    Vector3 supportProbeOrigin = staggeredPoint + Vector3.up * 0.45f;
-                    bool hasPhysicalSupport = Physics.Raycast(
-                        supportProbeOrigin,
-                        Vector3.down,
-                        out RaycastHit supportHit,
-                        0.75f,
-                        Physics.DefaultRaycastLayers,
-                        QueryTriggerInteraction.Ignore);
-                    if (hasPhysicalSupport && Mathf.Abs(supportHit.point.y - ingressDestination.y) <= 0.18f)
-                    {
-                        ingressDestination = staggeredPoint;
-                    }
-                }
-            }
-
-            return true;
-        }
-
-        float exitDistance = Mathf.Max(0.45f, approachDistance + 0.2f);
-        if (usesDoor03Route)
-        {
-            ingressDestination = door03TraversalRoute.InteriorGate;
-        }
-        else
-        {
-            ingressDestination = center - normal * pursuitIngressSourceSide * exitDistance;
-        }
-
-        bool passedEntrance;
-        if (usesDoor03Route)
-        {
-            passedEntrance = door03TraversalRoute.IsOnInteriorSide(transform.position, 0.16f);
-        }
-        else
-        {
-            passedEntrance = currentSide * pursuitIngressSourceSide < -0.2f;
-        }
-
-        if (passedEntrance)
-        {
-            pursuitIngressPhase = PursuitIngressPhase.ClearingEntrance;
-        }
-
-        // 普通平层门洞的队首若已取得穿门权却长期没有实际位移，说明
-        // 门叶、门框或门内的人体碰撞正在阻塞它。此时不能永久持有队首，
-        // 应退回外侧重新接近；有后续敌人时同时把自己让到队尾，避免整队
-        // 被一个卡住的敌人锁死。三号屋入口仍沿用既有专用流程，确保
-        // 已验证的进屋上楼与下楼分支不改变。
-        bool crossingTimedOut = !usesDoor03Route && !passedEntrance && UpdatePursuitIngressHeadProgress(pursuitIngressDoor, isQueueHead);
-        if (crossingTimedOut)
-        {
-            pursuitIngressCrossing = false;
-            pursuitIngressPhase = PursuitIngressPhase.Approach;
-            YieldPursuitIngressQueueHead(pursuitIngressDoor);
-            queueIndex = Mathf.Max(0, ingressQueue.IndexOf(this));
-            ingressDestination = center + normal * pursuitIngressSourceSide * (approachDistance + queueIndex * queueSeparation);
-            ResetPursuitIngressHeadProgress();
-            return true;
-        }
-
-        float interiorDepth = -currentSide * pursuitIngressSourceSide;
-        float releaseDepth = Mathf.Max(Mathf.Max(0.2f, pursuitIngressReleaseDepth), bodyRadius + movementCollisionSkin);
-        if (passedEntrance && interiorDepth >= releaseDepth && lateralDistance <= passageHalfWidth + bodyRadius)
-        {
-            UnregisterPursuitIngressWaiter();
-            completedPursuitIngressDoor = pursuitIngressDoor;
-            pursuitIngressDoor = null;
-            pursuitIngressSourceSide = 0;
-            pursuitIngressCrossing = false;
-            pursuitIngressPhase = PursuitIngressPhase.None;
-            return false;
-        }
-
-        return true;
-    }
-
-    private void ClearPursuitIngress()
-    {
-        UnregisterPursuitIngressWaiter();
-        pursuitIngressDoor = null;
-        completedPursuitIngressDoor = null;
-        pursuitIngressSourceSide = 0;
-        pursuitIngressCrossing = false;
-        pursuitIngressPhase = PursuitIngressPhase.None;
-        door03InteriorTurnPassed = false;
-        ResetPursuitIngressHeadProgress();
-    }
-
-    internal static int ResolveDoor03ExteriorSourceSide(HouseThreeTraversalGeometry route)
-    {
-        if (route == null || !route.IsReady || route.entranceDoor == null)
-        {
-            return -1;
-        }
-
-        Vector3 inward = route.InteriorGate - route.DoorGate;
-        inward.y = 0f;
-        if (inward.sqrMagnitude <= 0.0001f)
-        {
-            return -1;
-        }
-
-        float interiorSide = Vector3.Dot(inward.normalized, route.entranceDoor.PassageNormal);
-        if (interiorSide >= 0f)
-        {
-            return -1;
-        }
-        else
-        {
-            return 1;
-        }
-    }
-
-    private System.Collections.ObjectModel.ReadOnlyCollection<VillagerController> RegisterPursuitIngressWaiter(DoorController door)
-    {
-        if (hasRegisterDoorway != door)
-        {
-            UnregisterPursuitIngressWaiter();
-        }
-
-        hasRegisterDoorway = door;
-        return door.TraversalOccupancy.Register(this, pursuitIngressSourceSide);
-    }
-
-    private bool TryPromoteBlockingPursuitIngressWaiter(System.Collections.ObjectModel.ReadOnlyCollection<VillagerController> waiters)
-    {
-        VillagerController blocker = localAvoidanceModule.LastMovementBlockerEnemy;
-        if (pursuitIngressDoor == null || !pursuitIngressDoor.TraversalOccupancy.TryPromoteForwardBlocker(this, blocker, pursuitIngressSourceSide))
-        {
-            return false;
-        }
-
-        ResetPursuitIngressHeadProgress();
-        blocker.ResetPursuitIngressHeadProgress();
-        if (EnemyCombatTimeline.IsRecord(this))
-        {
-            global::VillagerController argumentValue108 = this;
-            // 按原顺序缓存的实参文字“门洞队首恢复”。
-            string argumentValue109 = "门洞队首恢复";
-            // 按原顺序缓存的实参文字“前方队员”。
-            string argumentValue107 = "前方队员";
-            // 分支选出的阻挡者的诊断敌人数量。
-            int selectedValue106;
-            if (blocker != null)
-            {
-                selectedValue106 = blocker.diagnosticEnemyNumber;
-            }
-            else
-            {
-                selectedValue106 = 0;
-            }
-
-            EnemyCombatTimeline.Record(argumentValue108, argumentValue109, CombatDiagnosticFields.Count(argumentValue107, selectedValue106));
-        }
-
-        return true;
-    }
-
-    private void YieldPursuitIngressQueueHead(DoorController door)
-    {
-        if (door != null)
-        {
-            door.TraversalOccupancy.QueueFirstYieldRow(this, pursuitIngressSourceSide);
-        }
-    }
-
-    private void UnregisterPursuitIngressWaiter()
-    {
-        if (hasRegisterDoorway != null)
-        {
-            bool hasRelease = hasRegisterDoorway.ReleaseTraversal(doorwayTraversalToken, GameArchitecture.ReleaseReason.Cancel);
-            // 旧占用可能已由通路清理，但角色后来又进入了等候队列。
-            // 仅撤销没有新占用的等候登记，旧凭证不能误删新占用。
-            if (!hasRelease && !hasRegisterDoorway.TraversalOccupancy.QueryToken(this).Valid)
-            {
-                hasRegisterDoorway.TraversalOccupancy.Release(this);
-            }
-        }
-
-        doorwayTraversalToken = default;
-        hasRegisterDoorway = null;
-    }
-
-    private void CleanupPursuitIngressWaiters()
-    {
-        if (pursuitIngressDoor != null)
-        {
-            pursuitIngressDoor.TraversalOccupancy.CleanupInvalidate();
-        }
-    }
-
-    private static bool IsPursuitIngressDirectionAvailable(DoorController door, int sourceSide)
-    {
-        return door != null && door.TraversalOccupancy.DirectionAvailable(sourceSide);
-    }
-
-    /// <summary>
-    /// 门洞方向锁只属于正在穿门的敌人，不能属于整条等候队列。
-    /// 玩家反向离屋后，旧方向队列可能仍有尚未完成状态清理的成员；
-    /// 若继续用“队列非空”维持方向锁，门内的新队首会永久停在门口。
-    /// </summary>
-    private bool UpdatePursuitIngressHeadProgress(DoorController door, bool isQueueHead)
-    {
-        if (!isQueueHead || door == null)
-        {
-            ResetPursuitIngressHeadProgress();
-            return false;
-        }
-
-        if (pursuitIngressProgressDoor != door || float.IsNegativeInfinity(pursuitIngressLastProgressTime))
-        {
-            pursuitIngressProgressDoor = door;
-            pursuitIngressProgressPosition = transform.position;
-            pursuitIngressLastProgressTime = Time.time;
-            return false;
-        }
-
-        float requiredProgress = Mathf.Max(0.02f, chaseProgressDistance);
-        if (HorizontalDistance(transform.position, pursuitIngressProgressPosition) >= requiredProgress)
-        {
-            pursuitIngressProgressPosition = transform.position;
-            pursuitIngressLastProgressTime = Time.time;
-            return false;
-        }
-
-        return Time.time - pursuitIngressLastProgressTime >= Mathf.Max(1f, chaseProgressTimeout);
-    }
-
-    private void ResetPursuitIngressHeadProgress()
-    {
-        pursuitIngressProgressDoor = null;
-        pursuitIngressProgressPosition = transform.position;
-        pursuitIngressLastProgressTime = float.NegativeInfinity;
-    }
-
-    private bool IsPursuitIngressQueueHead()
-    {
-        if (pursuitIngressDoor == null)
-        {
-            return false;
-        }
-
-        CleanupPursuitIngressWaiters();
-        var waiters = pursuitIngressDoor.TraversalOccupancy.ReadQueue(pursuitIngressSourceSide);
-        return waiters.Count > 0 && waiters[0] == this;
-    }
-
     public void MaintainChasePathRecoveryFacing()
     {
         if (!ShouldChasePlayer || agent == null)
@@ -3597,7 +3036,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         {
             // 长时间停在追踪中待机时，清理卡死的入口缓存；正在主动排队的特殊通路由其队列超时逻辑接管。
             incompletePursuitStallSince = Time.time;
-            ClearPursuitIngress();
+            DoorwayTraversal.ClearIngress();
             if (specialTraversal != null)
             {
                 specialTraversal.NotifyStalledPursuitRecovery();
@@ -3978,6 +3417,27 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         combatModule.TakeBodyTechniqueDamage(damage, hitPoint);
     }
 
+    public void OnFlashbangHit(float blindDurationSeconds, bool hasDirectLineOfSight)
+    {
+        if (hasDirectLineOfSight)
+        {
+            ReceiveFlashFrom(blindDurationSeconds, transform.position + transform.forward);
+        }
+    }
+
+    internal void ReceiveFlashFrom(float blindDurationSeconds, Vector3 source)
+    {
+        if (TryInterceptPhaseFourFlashbang(blindDurationSeconds, true))
+        {
+            return;
+        }
+
+        if (combatModule != null)
+        {
+            combatModule.ApplyFlashReaction(blindDurationSeconds, source);
+        }
+    }
+
     public void BeginExternalKnockback(Vector3 direction, float distance, float duration)
     {
         direction.y = 0f;
@@ -4109,7 +3569,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             receiverValue120.ReleaseCharacter(this);
         }
 
-        ClearPursuitIngress();
+        DoorwayTraversal.ClearIngress();
         // 旧攻击的结束回调不得恢复跨窗前的世界坐标。
         combatModule.AbandonAttackRestore();
         StopAndClearMovement();
@@ -4445,7 +3905,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         // 隔着已打开的门能看见玩家，不代表已经完成出门。
         // 门洞队员和跨区域敌人必须先完成通路，不能把室内兜底位置
         // 当作稳定包围槽而切到待命，停住后便不会再刷新队首阶段。
-        if (pursuitIngressDoor != null || TryResolveCurrentPursuitRegions(player.transform.position, out int /* 敌人区域。 */ enemyRegion, out int /* 目标区域。 */ targetRegion) && enemyRegion != targetRegion)
+        if (CurrentDoorway != null || DoorwayTraversal.TryResolveCurrentPursuitRegions(player.transform.position, out int enemyRegion, out int targetRegion) && enemyRegion != targetRegion)
         {
             return true;
         }
@@ -4471,7 +3931,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             return false;
         }
 
-        float passageProbeRadius = Mathf.Max(doorOpenProbeRadius + 0.6f, directApproachStoppingDistance);
+        float passageProbeRadius = Mathf.Max(DoorwayTraversal.DoorOpenProbeRadius + 0.6f, directApproachStoppingDistance);
         if (DoorController.IsInsideOpenPassage(transform.position, passageProbeRadius) || DoorController.IsInsideOpenPassage(player.transform.position, passageProbeRadius))
         {
             return true;
@@ -4504,7 +3964,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             return true;
         }
 
-        float passageProbeRadius = Mathf.Max(doorOpenProbeRadius + 0.6f, directApproachStoppingDistance);
+        float passageProbeRadius = Mathf.Max(DoorwayTraversal.DoorOpenProbeRadius + 0.6f, directApproachStoppingDistance);
         return DoorController.IsInsideOpenPassage(transform.position, passageProbeRadius) || DoorController.IsInsideOpenPassage(player.transform.position, passageProbeRadius);
     }
 
@@ -4611,16 +4071,16 @@ public partial class VillagerController : MonoBehaviour, IDamageable
 
         // 普通门已经取得穿越权时先完成到另一侧的释放，避免在门洞
         // 中央反向后同时占用两个方向。下一帧会从真实区域重建路线。
-        if (pursuitIngressDoor != null && pursuitIngressCrossing)
+        if (DoorwayTraverseMiddle)
         {
             return;
         }
 
         appliedPursuitRegionVersion = pendingPursuitRegionVersion;
         perceptionModule.UpdateRegionMemory(pendingPursuitRegionPlayerPosition);
-        if (pursuitIngressDoor != null || completedPursuitIngressDoor != null)
+        if (CurrentDoorway != null || DoorwayTraversal.CompletedDoorway != null)
         {
-            ClearPursuitIngress();
+            DoorwayTraversal.ClearIngress();
         }
 
         global::EnemyAIManager receiverValue125 = EnemyAIManager.Instance;
@@ -4710,7 +4170,7 @@ public partial class VillagerController : MonoBehaviour, IDamageable
     private bool TryResolveCloseDirectPursuitDirection(out Vector3 direction)
     {
         direction = Vector3.zero;
-        if (HasSiegeBreachOrder || pursuitIngressDoor != null || !ShouldUseCloseDirectPursuitTarget() || RequiresNavigationTraversalToPlayer())
+        if (HasSiegeBreachOrder || CurrentDoorway != null || !ShouldUseCloseDirectPursuitTarget() || RequiresNavigationTraversalToPlayer())
         {
             return false;
         }
@@ -4861,6 +4321,26 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             return;
         }
 
+        if (animationPresenter != null && animationPresenter.IsNativeTurnActive)
+        {
+            animationPresenter.UpdateNativeTurnTargetDirection(direction);
+            return;
+        }
+
+        if (CurrentMovementMode == EnemyMovementMode.FullyStopped
+            && UsesNativeStandingStride
+            && animationPresenter != null
+            && CurrentState != VillagerState.Attack
+            && CurrentState != VillagerState.Staggered
+            && CurrentState != VillagerState.Dead
+            && CurrentState != VillagerState.Crawl)
+        {
+            if (animationPresenter.TryBeginNativeStandingTurn(direction, true))
+            {
+                return;
+            }
+        }
+
         Quaternion targetRotation = Quaternion.LookRotation(direction.normalized);
         motionExecutor.CommitNormalOrientation(Quaternion.Slerp(transform.rotation, targetRotation, Time.deltaTime * turnSpeed));
     }
@@ -4871,7 +4351,8 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         {
             anim = GetComponent<Animator>();
         }
-        if (AnimatorBoneBindings.Resolve(anim, HumanBodyBones.Head) == null)
+        Transform headJoint = AnimatorBoneBindings.Resolve(anim, HumanBodyBones.Head);
+        if (headJoint == null)
         {
             return;
         }
@@ -4885,11 +4366,10 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         Vector3 headCenter = Vector3.zero;
         if (!anim.isHuman)
         {
-            Transform head = AnimatorBoneBindings.Resolve(anim, HumanBodyBones.Head);
             Transform neck = AnimatorBoneBindings.Resolve(anim, HumanBodyBones.Neck);
             if (neck != null)
             {
-                headCenter = head.InverseTransformVector((head.position - neck.position).normalized * 0.06f);
+                headCenter = headJoint.InverseTransformVector((headJoint.position - neck.position).normalized * 0.06f);
             }
             HumanBodyBones chestEnd = HumanBodyBones.Head;
             if (neck != null)
@@ -4903,7 +4383,13 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             ConfigureRuntimeCapsule(HumanBodyBones.Chest, HitboxType.Chest, 0.18f, 0.35f, new Vector3(0f, 0.1f, 0f), hitboxLayer);
         }
 
-        ConfigureRuntimeSphere(HumanBodyBones.Head, HitboxType.Head, 0.12f, headCenter, hitboxLayer);
+        float headRadius = 0.12f;
+        if (IsMercenarySpawn)
+        {
+            headRadius = 0.15f;
+            FitMercenaryHeadSphere(headJoint, ref headCenter, ref headRadius);
+        }
+        ConfigureRuntimeSphere(HumanBodyBones.Head, HitboxType.Head, headRadius, headCenter, hitboxLayer);
         ConfigureRuntimeCapsule(HumanBodyBones.Hips, HitboxType.Pelvis, 0.16f, 0.25f, Vector3.zero, hitboxLayer);
         ConfigureRuntimeBoneCapsule(HumanBodyBones.LeftUpperArm, HumanBodyBones.LeftLowerArm, HitboxType.LeftArm, 0.10f, hitboxLayer);
         ConfigureRuntimeBoneCapsule(HumanBodyBones.LeftLowerArm, HumanBodyBones.LeftHand, HitboxType.LeftArm, 0.10f, hitboxLayer);
@@ -4923,6 +4409,44 @@ public partial class VillagerController : MonoBehaviour, IDamageable
         ConfigureRuntimeLimb(HumanBodyBones.LeftLowerLeg, HitboxType.LeftLeg, 0.095f, 0.4f, -0.12f, hitboxLayer);
         ConfigureRuntimeLimb(HumanBodyBones.RightUpperLeg, HitboxType.RightLeg, 0.1f, 0.38f, -0.1f, hitboxLayer);
         ConfigureRuntimeLimb(HumanBodyBones.RightLowerLeg, HitboxType.RightLeg, 0.095f, 0.4f, -0.12f, hitboxLayer);
+    }
+
+    // 按蒙皮网格匹配，避免同骨架、不同脸型共用一个偏移。只在配置碰撞体时查询。
+    private void FitMercenaryHeadSphere(Transform joint, ref Vector3 center, ref float radius)
+    {
+        foreach (SkinnedMeshRenderer skin in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+        {
+            Vector3 offset;
+            string skinName = skin.name;
+            if (skinName == "chc000_10_00__Group_0_Sub_2__Face_Mat")
+            {
+                offset = new Vector3(-0.0055f, 0.0424f, 0.0288f);
+                radius = 0.170f;
+            }
+            else if (skinName == "chc001_10_01__Group_0_Sub_6__Face_Mat")
+            {
+                offset = new Vector3(-0.0007f, 0.0532f, -0.0185f);
+                radius = 0.175f;
+            }
+            else if (skinName == "chc000_10_01__Group_0_Sub_0__Face_Mat")
+            {
+                offset = new Vector3(-0.0111f, 0.0520f, 0.0382f);
+                radius = 0.185f;
+            }
+            else if (skinName == "Group_0_Sub_7__Mask_Mat")
+            {
+                offset = new Vector3(0.0073f, 0.0778f, 0.0100f);
+                radius = 0.225f;
+            }
+            else
+            {
+                continue;
+            }
+
+            // 偏移沿头骨局部轴，以米记录。换算到导入骨架的本地尺度后随头骨旋转。
+            center = joint.InverseTransformVector(joint.rotation * offset);
+            return;
+        }
     }
 
     private void ConfigureRuntimeSphere(HumanBodyBones bone, HitboxType type, float radius, Vector3 center, int layer)
@@ -5256,21 +4780,91 @@ public partial class VillagerController : MonoBehaviour, IDamageable
             return;
         }
 
+        Vector3 dedicatedStep;
+        if (animationPresenter != null && !IsDead && !IsQTEControlled && !IsNavigationTraversalProtected
+            && !HasPendingHit && animationPresenter.TryConsumeDedicatedTravel(out dedicatedStep, out float fromTime, out float toTime))
+        {
+            if (UsesPitchfork && Player != null)
+            {
+                dedicatedStep.z = ResolvePitchforkAdvance(dedicatedStep.z, fromTime, toTime);
+            }
+            Vector3 step = transform.TransformDirection(dedicatedStep);
+            step.y = 0f;
+            if (step.sqrMagnitude > 0.0000001f && !TryExecuteStairActionDisplacement(step))
+            {
+                MoveWithCollision(step, true, false);
+            }
+            MaintainGroundContact();
+            return;
+        }
+
         Vector3 diagPrePos = transform.position;
         switch (CurrentMovementMode)
         {
             case EnemyMovementMode.FullyStopped:
+                if (UsesNativeStandingStride && animationPresenter != null && animationPresenter.IsNativeTurnActive)
+                {
+                    actionCoordinator.ApproveMotionMode(CurrentMovementMode);
+                    Quaternion nextTurnRotation = animationPresenter.ResolveNativeTurnStepRotation(transform.rotation, anim.deltaRotation, Time.deltaTime);
+                    motionExecutor.CommitNormalOrientation(nextTurnRotation);
+                    Vector3 inPlaceDelta = deltaPos;
+                    inPlaceDelta.y = 0f;
+                    Vector3 clampedInPlaceStep = animationPresenter.ClampNativeTurnInPlaceDisplacement(inPlaceDelta);
+                    if (clampedInPlaceStep.sqrMagnitude > 0.000001f)
+                    {
+                        MoveWithCollision(clampedInPlaceStep, true, false);
+                    }
+                    MaintainGroundContact();
+                    break;
+                }
+
                 MaintainGroundContact();
                 break;
             case EnemyMovementMode.StandingPathRootMotion:
             {
                 Vector3 standingDelta = deltaPos;
                 standingDelta.y = 0f;
+                if (UsesNativeStandingStride && animationPresenter != null && animationPresenter.IsNativeTurnActive)
+                {
+                    actionCoordinator.ApproveMotionMode(CurrentMovementMode);
+                    Quaternion nextTurnRotation = animationPresenter.ResolveNativeTurnStepRotation(transform.rotation, anim.deltaRotation, Time.deltaTime);
+                    standingFacingWriteFrame = Time.frameCount;
+                    motionExecutor.CommitNormalOrientation(nextTurnRotation);
+
+                    Vector3 turnPathDirection = ResolveStandingPathDirectionForCurrentFrame();
+                    if (DoorwayTraversal != null)
+                    {
+                        DoorwayTraversal.TryOpenDoorOnPath(turnPathDirection);
+                    }
+
+                    diagStandingPathIntent = turnPathDirection.sqrMagnitude > 0.0001f;
+                    diagStandingRequestedDisplacement = standingDelta;
+                    diagStandingAvoidanceDisplacement = standingDelta;
+                    diagStandingFacingLimitedDisplacement = standingDelta;
+
+                    if (HouseThreeRegionNavigation.Current != null && !HouseThreeRegionNavigation.Current.StairAllowFrontEnter(this, standingDelta))
+                    {
+                        standingDelta = Vector3.zero;
+                    }
+
+                    if (standingDelta.sqrMagnitude > 0.000001f)
+                    {
+                        MoveWithCollision(standingDelta, false, false);
+                    }
+
+                    MaintainGroundContact();
+                    break;
+                }
+
                 if (UsesNativeStandingStride)
                 {
                     // 根位移与支撑脚使用同一帧姿势，避开上一帧步幅滞后造成的滑动。
                     float stride = standingDelta.magnitude;
-                    if (animationPresenter.HasRevivedGait)
+                    if (IsPhaseFourPlagaActive)
+                    {
+                        stride = animationPresenter.ReadPlagaStride(Time.deltaTime);
+                    }
+                    else if (animationPresenter.HasRevivedGait)
                     {
                         stride = animationPresenter.RevivedGaitStride;
                     }
@@ -5312,6 +4906,10 @@ public partial class VillagerController : MonoBehaviour, IDamageable
                 bool checkStaggerWallImpact = CurrentState == VillagerState.Staggered && !IsDead;
                 if (checkStaggerWallImpact)
                 {
+                    if (IsPhaseFourPlagaActive && combatModule != null)
+                    {
+                        deltaPos = combatModule.AdjustWhipParryTravel(deltaPos);
+                    }
                     ResetLastWallContact();
                 }
 
@@ -5411,12 +5009,12 @@ public partial class VillagerController : MonoBehaviour, IDamageable
 
             ResolveCrowdOverlap();
             Vector3 moveDirection = ResolveStandingPathDirectionForCurrentFrame();
-            TryOpenDoorOnPath(moveDirection);
+            DoorwayTraversal.TryOpenDoorOnPath(moveDirection);
             if (agent != null && agent.enabled)
             {
                 bool hasPathDirection = !agent.isStopped && moveDirection.sqrMagnitude > 0.01f;
                 float movementSpeed = ResolveStandingRootMotionSpeed(agent.speed);
-                bool pursuitIngressNeedsMovement = pursuitIngressDoor != null && hasPathDirection;
+                bool pursuitIngressNeedsMovement = CurrentDoorway != null && hasPathDirection;
                 if (pursuitIngressNeedsMovement && movementSpeed <= 0.001f && !UsesNativeStandingStride)
                 {
                     // 门框碰撞可能让行走动画暂时隐藏，而站立位移速度又读取
@@ -5459,13 +5057,14 @@ Vector3 displacement = (selectedValue133) * distance;
                 {
                     // 门洞队首和正在穿门的敌人必须沿门洞中心推进。此时若再
                     // 叠加侧向避让，会在门框前反复换边并堵住后续整条队列。
-                    bool ownsPursuitIngressLane = pursuitIngressDoor != null && (pursuitIngressCrossing || IsPursuitIngressQueueHead());
+                    bool ownsPursuitIngressLane = DoorwayTraversal.OwnsIngressLane();
                     bool isCloseDirectPursuit = standingDirectPursuitForFrame;
                     Vector3 directPursuitDirection = moveDirection;
                     // 窄通路沿中心推进，开阔处允许同伴避让。
                     // 身体朝向跟随本帧真实移动方向，短暂侧向目标完成后恢复直追，
                     // 避免后方一直朝同一条直线挤压停步的同伴。
-                    bool bypassLateralAvoidance = ownsPursuitIngressLane || (agent != null && agent.RequiresPrecisePathFollowing);
+                    bool bypassLateralAvoidance = ownsPursuitIngressLane || IsApproachingRearGrab() ||
+                        (agent != null && agent.RequiresPrecisePathFollowing);
                     Vector3 pursuitDisplacement;
                     if (isCloseDirectPursuit)
                     {
@@ -5545,7 +5144,7 @@ Vector3 displacement = (selectedValue133) * distance;
         }
 
         Vector3 moveDir = ResolveStableCrawlMoveDirection();
-        TryOpenDoorOnPath(moveDir);
+        DoorwayTraversal.TryOpenDoorOnPath(moveDir);
         if (moveDir != Vector3.zero)
         {
             RotateTowardsDirection(moveDir, ResolveCrawlFacingTurnRate());
@@ -5821,7 +5420,7 @@ Vector3 displacement = (selectedValue133) * distance;
         desired.y = 0f;
         if (desired.sqrMagnitude <= 0.0001f)
         {
-            if (TryResolvePursuitIngressFinalSteering(out Vector3 /* 入口转向方向。 */ ingressSteeringDirection))
+            if (DoorwayTraversal.TryResolveFinalSteering(out Vector3 ingressSteeringDirection))
             {
                 lastStableStandingMoveDirection = ingressSteeringDirection;
                 return ingressSteeringDirection;
@@ -5841,13 +5440,13 @@ Vector3 displacement = (selectedValue133) * distance;
         // 此时通用门洞推算会再次按门模型朝向生成一个侧向向量，覆盖正确的
         // 寻路方向，造成队首在门外横移、反复摆动并永久占用队列。专用入口
         // 必须独占方向控制，后续敌人才会在队首穿门后依次推进。
-        if (pursuitIngressDoor != null)
+        if (CurrentDoorway != null)
         {
             lastStableStandingMoveDirection = desired;
             return desired;
         }
 
-        if (DoorController.TryResolveOpenPassageDirection(transform.position, agent.Destination, Mathf.Max(1.25f, doorOpenProbeRadius + 0.35f), out Vector3 /* 通道方向。 */ passageDirection))
+        if (DoorController.TryResolveOpenPassageDirection(transform.position, agent.Destination, Mathf.Max(1.25f, DoorwayTraversal.DoorOpenProbeRadius + 0.35f), out Vector3 /* 通道方向。 */ passageDirection))
         {
             lastStableStandingMoveDirection = passageDirection;
             return passageDirection;
@@ -5859,105 +5458,20 @@ Vector3 displacement = (selectedValue133) * distance;
         return StabilizeStandingDirection(desired);
     }
 
-    /// <summary>
-    /// 寻路代理会在门外排队点的抵达半径边缘提前结束路径。
-    /// 此后沿当前门洞阶段的精确目标继续短距离推进，直到真正对齐并穿门。
-    /// </summary>
-    /// <param name="direction">方向。输出参数，由本入口写入并交给调用方。</param>
-    private bool TryResolvePursuitIngressFinalSteering(out Vector3 direction)
+    private bool IsApproachingRearGrab()
     {
-        direction = Vector3.zero;
-        if (pursuitIngressDoor == null || agent == null || agent.CurrentPathState != PathAgentState.Arrived)
+        if (CurrentState != VillagerState.Chase || Player == null || Player.currentState != LeonState.QTE ||
+            IsNavigationTraversalProtected || agent == null || agent.RequiresPrecisePathFollowing)
         {
             return false;
         }
-
-        if (TryResolveDoor03IngressFinalSteering(out direction))
-        {
-            return true;
-        }
-
-        LeonController player = Player;
-        Vector3 targetPosition;
-        if (player != null)
-        {
-            targetPosition = player.transform.position;
-        }
-        else
-        {
-            targetPosition = CurrentChaseTarget;
-        }
-
-        if (!TryGetPursuitIngressDestination(targetPosition, out Vector3 /* 入口目的地。 */ ingressDestination))
+        var manager = EnemyAIManager.Instance;
+        if (manager == null)
         {
             return false;
         }
-
-        direction = ingressDestination - transform.position;
-        direction.y = 0f;
-        if (direction.sqrMagnitude <= 0.01f)
-        {
-            return false;
-        }
-
-        direction.Normalize();
-        return true;
-    }
-
-    private bool TryResolveDoor03IngressFinalSteering(out Vector3 direction)
-    {
-        direction = Vector3.zero;
-        if (pursuitIngressDoor == null || agent == null || agent.CurrentPathState != PathAgentState.Arrived)
-        {
-            return false;
-        }
-
-        if (door03TraversalRoute == null)
-        {
-            door03TraversalRoute = HouseThreeTraversalGeometry.Active;
-        }
-
-        if (door03TraversalRoute == null || !door03TraversalRoute.IsReady || door03TraversalRoute.entranceDoor != pursuitIngressDoor || pursuitIngressSourceSide != ResolveDoor03ExteriorSourceSide(door03TraversalRoute))
-        {
-            return false;
-        }
-
-        Vector3 target;
-        if (pursuitIngressCrossing)
-        {
-            target = door03TraversalRoute.InteriorGate;
-        }
-        else
-        {
-            CleanupPursuitIngressWaiters();
-            var waiters = pursuitIngressDoor.TraversalOccupancy.ReadQueue(pursuitIngressSourceSide);
-            int queueIndex = waiters.IndexOf(this);
-            if (queueIndex < 0)
-            {
-                return false;
-            }
-
-            Vector3 inward = door03TraversalRoute.InteriorGate - door03TraversalRoute.DoorGate;
-            inward.y = 0f;
-            if (inward.sqrMagnitude <= 0.0001f)
-            {
-                return false;
-            }
-
-            inward.Normalize();
-            float queueSeparation = Mathf.Max(door03TraversalRoute.entranceQueueSpacing, ResolveMovementHazardRadius() * 2f + 0.18f);
-            target = door03TraversalRoute.ExteriorGate - inward * (queueIndex * queueSeparation);
-        }
-
-        direction = target - transform.position;
-        direction.y = 0f;
-        if (direction.sqrMagnitude <= 0.01f)
-        {
-            return false;
-        }
-
-        direction.Normalize();
-        return true;
+        var gateway = manager.ReadPlayerQte(Player);
+        return gateway != null && gateway.IsRearHelper(this);
     }
 
     /// <summary>
@@ -5973,6 +5487,13 @@ Vector3 displacement = (selectedValue133) * distance;
 
         standingPathDirectionFrame = Time.frameCount;
         bool wasDirectPursuit = standingDirectPursuitForFrame;
+        if (IsApproachingRearGrab() && !agent.isStopped)
+        {
+            // 只对已确认近距通视的协攻者覆盖旧的侧向追击意图，仍由原运动执行器处理碰撞。
+            standingDirectPursuitForFrame = true;
+            standingPathDirectionForFrame = StabilizeStandingDirection(Player.transform.position - transform.position);
+            return standingPathDirectionForFrame;
+        }
         if (IsCrowdBypassing)
         {
             // 侧向目标已完整验证踏面和身体空间，短距离直接推进，不能再追公共旧拐点。
@@ -6024,46 +5545,6 @@ Vector3 displacement = (selectedValue133) * distance;
         return lastStableStandingMoveDirection;
     }
 
-    private void TryOpenDoorOnPath()
-    {
-        Vector3 direction;
-        if (agent != null && agent.desiredDirection.sqrMagnitude > 0.0001f)
-        {
-            direction = agent.desiredDirection;
-        }
-        else
-        {
-            direction = transform.forward;
-        }
-
-        TryOpenDoorOnPath(direction);
-    }
-
-    private void TryOpenDoorOnPath(Vector3 direction)
-    {
-        if (!enableAIDoorOpening || Time.time < nextDoorOpenProbeTime || IsDead)
-        {
-            return;
-        }
-
-        nextDoorOpenProbeTime = Time.time + Mathf.Max(0.05f, doorOpenProbeInterval);
-        direction.y = 0f;
-        if (direction.sqrMagnitude <= 0.0001f)
-        {
-            direction = transform.forward;
-        }
-
-        direction.y = 0f;
-        if (direction.sqrMagnitude <= 0.0001f)
-        {
-            return;
-        }
-
-        direction.Normalize();
-        Vector3 probePosition = transform.position + direction * doorOpenProbeDistance;
-        DoorController.TryOpenNearestForAI(probePosition, direction, doorOpenProbeRadius, doorOpenProbeAngle, transform);
-    }
-
     private bool HasCrawlMovementDirection()
     {
         if (ctx == null || !ctx.HasCrawlMoveIntent)
@@ -6092,6 +5573,22 @@ Vector3 displacement = (selectedValue133) * distance;
         if (direction.sqrMagnitude <= 0.01f)
         {
             return;
+        }
+
+        if (animationPresenter != null && animationPresenter.IsNativeTurnActive)
+        {
+            animationPresenter.UpdateNativeTurnTargetDirection(direction);
+            return;
+        }
+
+        if (CurrentMovementMode == EnemyMovementMode.StandingPathRootMotion
+            && UsesNativeStandingStride
+            && animationPresenter != null)
+        {
+            if (animationPresenter.TryBeginNativeStandingTurn(direction, false))
+            {
+                return;
+            }
         }
 
         if (CurrentMovementMode == EnemyMovementMode.StandingPathRootMotion)
@@ -6613,7 +6110,7 @@ Vector3 displacement = (selectedValue133) * distance;
             direction.Normalize();
         }
 
-        Vector3 probe = transform.position + direction * Mathf.Max(0.35f, doorOpenProbeDistance);
+        Vector3 probe = transform.position + direction * Mathf.Max(0.35f, DoorwayTraversal.DoorOpenProbeDistance);
         return region.IsOnSecondFloorOuterPlatform(probe);
     }
 
@@ -6626,7 +6123,7 @@ Vector3 displacement = (selectedValue133) * distance;
             direction.Normalize();
         }
 
-        Vector3 probe = transform.position + direction * Mathf.Max(0.35f, doorOpenProbeDistance);
+        Vector3 probe = transform.position + direction * Mathf.Max(0.35f, DoorwayTraversal.DoorOpenProbeDistance);
         return DoorController.IsInsideOpenPassage(transform.position, 2.75f) || DoorController.IsInsideOpenPassage(probe, 2.75f);
     }
 
@@ -6915,14 +6412,6 @@ Vector3 displacement = (selectedValue133) * distance;
         return Vector3.Distance(point, start + segment * progress);
     }
 
-    private void BindingTraversalGeometry()
-    {
-        if (door03TraversalRoute == null)
-        {
-            door03TraversalRoute = HouseThreeTraversalGeometry.Active;
-        }
-    }
-
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Assembly-CSharp", "VillagerController+通行查询项")]
     private struct TraversalQueryEntry
     {
@@ -7184,11 +6673,6 @@ Vector3 displacement = (selectedValue133) * distance;
     private bool TryFindMovementBlocker(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, out RaycastHit nearestHit, bool strictActionCollision = false, bool ignorePlayer = false, bool ignoreAlly = false)
     {
         return GroundMovementSolver.TryFindMovementBlocker(top, bottom, radius, direction, distance, out nearestHit, strictActionCollision, ignorePlayer, ignoreAlly);
-    }
-
-    private bool ShouldDeferCurrentIngressDoorBlocker(Collider collider)
-    {
-        return GroundMovementSolver.ShouldDeferCurrentIngressDoorBlocker(collider);
     }
 
     private bool IsInvalidInitialMovementHit(RaycastHit hit, float radius, float castDistance, Vector3? castOrigin = null)
@@ -7756,7 +7240,7 @@ Vector3 displacement = (selectedValue133) * distance;
         {
             reason = "尚未触发入村战斗";
         }
-        else if (pursuitIngressPhase == PursuitIngressPhase.WaitingForPassage)
+        else if (DoorwayTraversal.CurrentPhase == EnemyDoorwayIngressPhase.WaitingForPassage)
         {
             reason = "门洞通行排队";
         }
@@ -7837,7 +7321,7 @@ Vector3 displacement = (selectedValue133) * distance;
         }
 
         createdValue206.blockedTime = localAvoidanceModule.MovementBlockedDuration;
-        createdValue206.doorway = EnemyCombatTimeline.Describe(pursuitIngressPhase);
+        createdValue206.doorway = EnemyCombatTimeline.Describe(DoorwayTraversal.CurrentPhase);
         if (HouseThreeRegionNavigation.Current != null)
         {
             createdValue206.stair = HouseThreeRegionNavigation.Current.TreadRegion(transform.position).ToString();
@@ -8007,10 +7491,11 @@ Vector3 displacement = (selectedValue133) * distance;
         // 同时记录门洞动作与实际踏面区域，便于定位追击停滞。
         sb.Append($", 战斗={combatEngaged}, 完全警觉={fullyAwareOfPlayer}, ");
         global::System.Text.StringBuilder callReceiver212 = sb;
+        EnemyDoorwayTraversal activeDoorway = DoorwayTraversal;
         string selectedValue211;
-        if (pursuitIngressDoor != null)
+        if (activeDoorway.CurrentDoorway != null)
         {
-            selectedValue211 = pursuitIngressDoor.name;
+            selectedValue211 = activeDoorway.CurrentDoorway.name;
         }
         else
         {
@@ -8018,7 +7503,7 @@ Vector3 displacement = (selectedValue133) * distance;
         }
 
         callReceiver212.Append($"门洞={(selectedValue211)}, ");
-        sb.Append($"门洞阶段={pursuitIngressPhase}, 门洞穿越={pursuitIngressCrossing}, 室内转折完成={door03InteriorTurnPassed}, ");
+        sb.Append($"门洞阶段={activeDoorway.CurrentPhase}, 门洞穿越={activeDoorway.IsCrossingDoorway}, 室内转折完成={activeDoorway.Door03InteriorTurnPassed}, ");
         global::System.Text.StringBuilder callReceiver215 = sb;
         global::HouseThreeRegionNavigation receiverValue213 = HouseThreeRegionNavigation.Current;
         global::VillageTraversalRegion? optionalValue214;
@@ -8355,6 +7840,29 @@ Vector3 displacement = (selectedValue133) * distance;
         FacePosition(targetPosition, turnSpeed);
     }
 
+    internal bool ArchitectureInvokeTryHandleNativePatrolTurn(Quaternion targetRotation)
+    {
+        if (!UsesNativeStandingStride || animationPresenter == null)
+        {
+            return false;
+        }
+
+        Vector3 targetForward = targetRotation * Vector3.forward;
+        targetForward.y = 0f;
+        if (targetForward.sqrMagnitude <= 0.0001f)
+        {
+            return false;
+        }
+
+        if (animationPresenter.IsNativeTurnActive)
+        {
+            animationPresenter.UpdateNativeTurnTargetDirection(targetForward);
+            return true;
+        }
+
+        return animationPresenter.TryBeginNativeStandingTurn(targetForward, true);
+    }
+
     /// <summary>架构只读哈希编号待机混合。</summary>
     internal static int ArchitectureReadHashIdleBlend => HashIdleBlend;
     /// <summary>架构读取配对动作参与者。</summary>
@@ -8513,8 +8021,22 @@ Vector3 displacement = (selectedValue133) * distance;
             actionCoordinator.ResetForPool();
         }
 
+        long nextRentalVersion = 0;
+        if (actionCoordinator != null)
+        {
+            nextRentalVersion = actionCoordinator.Identity.LeaseVersion;
+        }
+        ResetPhaseFourParticipantsForPool(nextRentalVersion);
+
         if (healthModule != null)
         {
+            if (IsMercenarySpawn)
+            {
+                maxHealth = originalMercenaryHealth;
+                originalMercenaryHealth = 0f;
+                mercenaryElite = false;
+                EnsureRuntimeHitboxCoverage();
+            }
             healthModule.ResetForPool(maxHealth);
         }
 
@@ -8544,7 +8066,11 @@ Vector3 displacement = (selectedValue133) * distance;
         nextManagerRegistrationTime = 0f;
         nextTacticalStandbyVoiceTime = -1f;
 
-        ClearPursuitIngress();
+        EnemyDoorwayTraversal existingDoorway = ResolveExistingDoorwayTraversal();
+        if (existingDoorway != null)
+        {
+            existingDoorway.ResetForPool();
+        }
         ResetCrawlOrientationCache();
         localAvoidanceModule.ResetForPool();
     }
@@ -8666,4 +8192,146 @@ Vector3 displacement = (selectedValue133) * distance;
             }
         }
     }
+
+    #region IEnemyDoorwayTraversalHost 显式接口
+
+    bool IEnemyDoorwayTraversalHost.IsDoorwayHostActive => isActiveAndEnabled && IsActive;
+
+    bool IEnemyDoorwayTraversalHost.IsDoorwayHostDead => IsDead;
+
+    GameArchitecture.ActionHandle IEnemyDoorwayTraversalHost.CurrentDoorwayActionHandle
+    {
+        get
+        {
+            if (actionCoordinator != null)
+            {
+                return actionCoordinator.CurrentHandle;
+            }
+
+            return default;
+        }
+    }
+
+    GameArchitecture.ObjectIdentity IEnemyDoorwayTraversalHost.DoorwayActionIdentity
+    {
+        get
+        {
+            if (actionCoordinator != null)
+            {
+                return actionCoordinator.Identity;
+            }
+
+            return default;
+        }
+    }
+
+    Vector3 IEnemyDoorwayTraversalHost.CurrentPursuitTargetPosition => CurrentChaseTarget;
+
+    bool IEnemyDoorwayTraversalHost.TryReadPlayerPosition(out Vector3 playerPosition)
+    {
+        LeonController player = Player;
+        if (player != null)
+        {
+            playerPosition = player.transform.position;
+            return true;
+        }
+
+        playerPosition = Vector3.zero;
+        return false;
+    }
+
+    bool IEnemyDoorwayTraversalHost.TryReadPlayerPursuitRegion(out int playerRegion)
+    {
+        EnemyAIManager manager = EnemyAIManager.Instance;
+        if (manager != null)
+        {
+            return manager.TryGetCurrentPlayerPursuitRegion(out playerRegion);
+        }
+
+        playerRegion = -1;
+        return false;
+    }
+
+    float IEnemyDoorwayTraversalHost.BodyRadius => ResolveMovementHazardRadius();
+
+    float IEnemyDoorwayTraversalHost.MovementCollisionSkin => movementCollisionSkin;
+
+    float IEnemyDoorwayTraversalHost.HeadProgressDistanceThreshold => chaseProgressDistance;
+
+    float IEnemyDoorwayTraversalHost.HeadProgressTimeoutSeconds => chaseProgressTimeout;
+
+    bool IEnemyDoorwayTraversalHost.IsPathArrived => agent != null && agent.CurrentPathState == PathAgentState.Arrived;
+
+    Vector3 IEnemyDoorwayTraversalHost.DesiredPathDirection
+    {
+        get
+        {
+            if (agent != null)
+            {
+                return agent.desiredDirection;
+            }
+
+            return Vector3.zero;
+        }
+    }
+
+    bool IEnemyDoorwayTraversalHost.TryHandleSiegeLatchedDoor(DoorController door)
+    {
+        if (chainsawBridge != null && combatModule != null && combatModule.CanAttack())
+        {
+            actionCoordinator.RequestAction(GameArchitecture.ActionKind.Attack, "电锯破门");
+            return true;
+        }
+
+        return false;
+    }
+
+    IDoorwayTraversalParticipant IEnemyDoorwayTraversalHost.ResolveLastMovementBlockerParticipant()
+    {
+        VillagerController blocker = localAvoidanceModule.LastMovementBlockerEnemy;
+        if (blocker != null)
+        {
+            return blocker.DoorwayTraversal;
+        }
+
+        return null;
+    }
+
+    void IEnemyDoorwayTraversalHost.OnDoorwayQueueHeadPromoted(IDoorwayTraversalParticipant promoted)
+    {
+        if (!EnemyCombatTimeline.IsRecord(this))
+        {
+            return;
+        }
+
+        VillagerController blocker = localAvoidanceModule.LastMovementBlockerEnemy;
+        int blockerNumber = 0;
+        if (blocker != null)
+        {
+            blockerNumber = blocker.diagnosticEnemyNumber;
+        }
+
+        EnemyCombatTimeline.Record(this, "门洞队首恢复", CombatDiagnosticFields.Count("前方队员", blockerNumber));
+    }
+
+    void IEnemyDoorwayTraversalHost.InvalidateCachedPursuitDestination()
+    {
+        EnemyAIManager manager = EnemyAIManager.Instance;
+        if (manager != null)
+        {
+            manager.InvalidatePursuitDestination(this);
+        }
+    }
+
+    bool IEnemyDoorwayTraversalHost.TryResolveReachableWaitPoint(Vector3 candidate, out Vector3 resolvedPoint)
+    {
+        return TryResolveReachableNavigationPoint(candidate, out resolvedPoint);
+    }
+
+    bool IEnemyDoorwayTraversalHost.CanMoveDirectlyToWaitPoint(Vector3 targetPoint)
+    {
+        return CanMoveDirectlyToNavigationPoint(targetPoint);
+    }
+
+    #endregion
 }

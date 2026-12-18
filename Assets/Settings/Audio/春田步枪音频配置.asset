@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: ec770a482c0d5d34c911b0bdb51a2dab, type: 3}
+  m_Name: "\u6625\u7530\u6B65\u67AA\u97F3\u9891\u914D\u7F6E"
+  m_EditorClassIdentifier: 
+  weaponId: springfield_m1903
+  fireEvent: {fileID: 11400000, guid: 175aabd6e962d77418701e3dab143c04, type: 2}
+  playerFireReportEvent: {fileID: 11400000, guid: 525f0ca87bf6c7a4282a04a9175069dc, type: 2}
+  dryFireEvent: {fileID: 11400000, guid: 67adaec9f48b8834080008a0fd8a955e, type: 2}
+  reloadEvent: {fileID: 11400000, guid: b6a137dd65dbbca4d87f5e7936bb127d, type: 2}
+  meleeEvent: {fileID: 0}
+  stagedReload: 1
+  magazineOutEvent: {fileID: 0}
+  mechanismEvent: {fileID: 11400000, guid: 885bab7e913e476489bdc147ad2a05b4, type: 2}
+  holsterEvent: {fileID: 11400000, guid: c96794b190d6da64c89178a3e9daed6f, type: 2}
+  equipEvent: {fileID: 11400000, guid: 7c07b5bb34200d749b2df4a0d6853ff6, type: 2}
+  equipSettledEvent: {fileID: 0}
+  bodyImpactEvent: {fileID: 11400000, guid: 0525a4e325bb7044cacc68ac6a1ebcd8, type: 2}
+  headImpactEvent: {fileID: 11400000, guid: 421c6045fb38cb34abbf02caae4d7f3e, type: 2}

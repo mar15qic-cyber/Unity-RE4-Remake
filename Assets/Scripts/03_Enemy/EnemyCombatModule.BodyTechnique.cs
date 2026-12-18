@@ -42,6 +42,7 @@ internal struct FirearmBodyTechniqueShot
     internal float rightArmDamage;
     internal float leftLegRawDamage;
     internal float rightLegRawDamage;
+    internal WeaponType weaponType;
     internal bool pistol;
     internal bool shotgun;
     internal int pellets;
@@ -319,6 +320,15 @@ public sealed partial class EnemyCombatModule
         }
 
         lastBodyTechniqueShot = shot.action;
+        ResolveBodyTechniqueShot(shot);
+        if (shot.totalDamage > 0f && shot.target == ActionCoordinator.Identity)
+        {
+            PresentDamageVoice(shot.strongest.part, shot.collapse.damage > 0f);
+        }
+    }
+
+    private void ResolveBodyTechniqueShot(FirearmBodyTechniqueShot shot)
+    {
         if (!UsesNativeBodyTechnique)
         {
             CompleteNonNativeShotgunShot(shot);
@@ -386,9 +396,15 @@ public sealed partial class EnemyCombatModule
         bool disarmDominantEligible = !shot.shotgun
             || dominant.part == HitboxType.RightArm
             || (shot.totalDamage > 0f && shot.rightArmDamage >= shot.totalDamage * 0.4f);
-        bool canDisarm = shot.rightArm.damage > 0f && disarmDominantEligible
-            && standingWeaponAttackStartRange > 0f && !pendingCrawl
+        bool dedicatedWeapon = host.UsesPitchfork || host.PhaseFourRangedHost != null;
+        bool effectiveArmHit = shot.rightArm.damage > 0f && disarmDominantEligible && !pendingCrawl
             && accumulatedPoiseDamage >= ResolveHitReactionThreshold();
+        // 专用持物没有普通手斧的缴械标记，按本次射击汇总结算，随后继续部位受击。
+        if (effectiveArmHit && dedicatedWeapon && missionEnemyType == MissionEnemyType.Ganado)
+        {
+            host.ReleaseWeaponForTransformation();
+        }
+        bool canDisarm = effectiveArmHit && !dedicatedWeapon && standingWeaponAttackStartRange > 0f;
         if (canDisarm)
         {
             if (pendingHitDirection != ArmedDisarmHitDirection || !pendingHit)
@@ -449,7 +465,7 @@ public sealed partial class EnemyCombatModule
             }
 
             pendingNativeBodyReaction = reaction;
-            MarkDamageReactionPending(false);
+            MarkDamageReactionPending(false, dominant.part, shot.sourcePosition);
             ActionCoordinator.RequestAction(ActionKind.HitReaction, "枪械命中后失衡");
             return;
         }

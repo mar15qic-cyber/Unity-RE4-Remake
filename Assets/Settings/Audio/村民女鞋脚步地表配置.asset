@@ -14,20 +14,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   surfaces:
   - surfaceType: 0
-    walkEvent: {fileID: 11400000, guid: 6f579ef1d011643488bdebadd61656af, type: 2}
-    runEvent: {fileID: 11400000, guid: e3da4b85d597c4940a7bdf137f07b5e4, type: 2}
+    walkEvent: {fileID: 11400000, guid: 6838f111077af3144a0070ee0bc50c05, type: 2}
+    runEvent: {fileID: 11400000, guid: 2b721c453d89bc44b92ec2c10b95bd68, type: 2}
+    sprintEvent: {fileID: 0}
     crouchEvent: {fileID: 0}
   - surfaceType: 4
-    walkEvent: {fileID: 11400000, guid: a309fd8e577d74f469b1e078a4975f8b, type: 2}
-    runEvent: {fileID: 11400000, guid: 9622840dcb525254c819651837aff34e, type: 2}
+    walkEvent: {fileID: 11400000, guid: 6416bb00da92a65408b5b9e4266ed7c9, type: 2}
+    runEvent: {fileID: 11400000, guid: 8efba72a132b2bd4d968a7d4f3ac498d, type: 2}
+    sprintEvent: {fileID: 0}
     crouchEvent: {fileID: 0}
   - surfaceType: 6
-    walkEvent: {fileID: 11400000, guid: 4b3438472da75954fb666bf94bc7db04, type: 2}
-    runEvent: {fileID: 11400000, guid: 33d2b3ca7bb58504393f2cf483849435, type: 2}
+    walkEvent: {fileID: 11400000, guid: 30ed1c157e74c7d4197a734b9873ddad, type: 2}
+    runEvent: {fileID: 11400000, guid: bc4dabec1c67b734c8a16f2b51599bd4, type: 2}
+    sprintEvent: {fileID: 0}
     crouchEvent: {fileID: 0}
   - surfaceType: 1
-    walkEvent: {fileID: 11400000, guid: 5515fa6649b62634399f237c8e636ccd, type: 2}
-    runEvent: {fileID: 11400000, guid: ea14753cbc0a75b46acaf417574a2704, type: 2}
+    walkEvent: {fileID: 11400000, guid: 18f9923295612184c9b6d56701f0071b, type: 2}
+    runEvent: {fileID: 11400000, guid: a7ef5da94bf7e1a419729edf53ca9bcb, type: 2}
+    sprintEvent: {fileID: 0}
     crouchEvent: {fileID: 0}
-  defaultWalkEvent: {fileID: 11400000, guid: 4b3438472da75954fb666bf94bc7db04, type: 2}
-  defaultRunEvent: {fileID: 11400000, guid: 33d2b3ca7bb58504393f2cf483849435, type: 2}
+  - surfaceType: 8
+    walkEvent: {fileID: 11400000, guid: e5689fbfd991e8c48ba5fa7cf03177ac, type: 2}
+    runEvent: {fileID: 11400000, guid: 2c1f4085f43a1e041b42241b9aa9c66f, type: 2}
+    sprintEvent: {fileID: 0}
+    crouchEvent: {fileID: 0}
+  defaultWalkEvent: {fileID: 11400000, guid: 30ed1c157e74c7d4197a734b9873ddad, type: 2}
+  defaultRunEvent: {fileID: 11400000, guid: bc4dabec1c67b734c8a16f2b51599bd4, type: 2}

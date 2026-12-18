@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: LeonSprintConcrete
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 4005baa49ee3aa2458f1a1783bf3c7ef, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 236bae6f9035eff468ee8eb823cce555, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 1fa7c294488921649bce1452e79ae3ab, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 4ef73807e1c41be42b8ac9d467da4d62, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: cdbafab7306c27446bff5a4c01dfa837, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 845dd9a89a2cffc45ba22e8fbc6fea15, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: b542892ad2bc416458112a0e4f62aa9b, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 55a24e2030c66a044bc5c0ba852ceb4d, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.36
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers:
+  - {fileID: 11400000, guid: 3e4383ea0f9dca34e90e70a13d520a84, type: 2}

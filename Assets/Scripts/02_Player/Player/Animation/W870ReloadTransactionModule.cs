@@ -2,21 +2,23 @@ using System;
 using UnityEngine;
 
 /// <summary>
-/// W870 霰弹枪逐发装填事务模块：响应状态机派发的插弹与阶段推进标记，
+/// W870 与春田的逐发装填事务模块：响应状态机派发的插弹与阶段推进标记，
 /// 并处理开火即时停装请求，不直接硬编码动画帧号。
 /// </summary>
 internal sealed class W870ReloadTransactionModule
 {
     private LeonWeaponHandler reloadHandler;
+    private WeaponType activeWeaponType = WeaponType.Shotgun;
     private bool reloadFromEmpty;
     private bool stopRequested;
 
     /// <summary>
-    /// 判断当前武器动作事务是否归属于原生 W870 霰弹枪逐发装填。
+    /// 判断当前武器动作事务是否归属于原生逐发装填（W870、镇暴枪或春田 M1903 步枪）。
     /// </summary>
     internal bool OwnsReload(WeaponType sourceWeaponType, LeonAnimatorDriver driver)
     {
-        return sourceWeaponType == WeaponType.Shotgun
+        bool isShellByShellWeapon = sourceWeaponType is WeaponType.Shotgun or WeaponType.RiotGun or WeaponType.SpringfieldM1903;
+        return isShellByShellWeapon
             && driver != null
             && driver.NativeW870ReloadActive;
     }
@@ -31,6 +33,7 @@ internal sealed class W870ReloadTransactionModule
             return;
         }
 
+        activeWeaponType = sourceWeaponType;
         reloadFromEmpty = false;
         stopRequested = false;
         if (owner != null && owner.TryGetComponent(out reloadHandler))
@@ -115,14 +118,8 @@ internal sealed class W870ReloadTransactionModule
             return;
         }
 
-        if (stage == W870ReloadStage.Start)
-        {
-            reloadHandler.LoadOneRoundFromReserve(WeaponType.Shotgun, transactionId);
-            return;
-        }
-
-        bool loaded = reloadHandler.LoadOneRoundFromReserve(WeaponType.Shotgun, transactionId);
-        if (!loaded || !reloadHandler.CanLoadOneRoundFromReserve(WeaponType.Shotgun))
+        bool loaded = reloadHandler.LoadOneRoundFromReserve(activeWeaponType, transactionId);
+        if (stage == W870ReloadStage.Loop && (!loaded || !reloadHandler.CanLoadOneRoundFromReserve(activeWeaponType)))
         {
             Finish(advanceStage);
         }
@@ -145,7 +142,7 @@ internal sealed class W870ReloadTransactionModule
             return;
         }
 
-        if (reloadHandler != null && reloadHandler.CanLoadOneRoundFromReserve(WeaponType.Shotgun))
+        if (reloadHandler != null && reloadHandler.CanLoadOneRoundFromReserve(activeWeaponType))
         {
             if (advanceStage != null)
             {
@@ -161,7 +158,7 @@ internal sealed class W870ReloadTransactionModule
     private void Finish(Action<W870ReloadStage> advanceStage)
     {
         W870ReloadStage finishStage = W870ReloadStage.Finish;
-        if (reloadFromEmpty)
+        if (reloadFromEmpty && activeWeaponType == WeaponType.Shotgun)
         {
             finishStage = W870ReloadStage.EmptyFinish;
         }

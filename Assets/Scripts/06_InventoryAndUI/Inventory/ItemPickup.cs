@@ -42,6 +42,10 @@ public class ItemPickup : MonoBehaviour, IInteractable
     private bool inventoryFull;
     private bool groundedDrop;
     private Vector3 groundedContact;
+    private GameObject mercenaryBeamObj;
+    private Material mercenaryBeamMaterial;
+    private static Texture2D sharedMercenaryBeamTex;
+    private static Mesh sharedMercenaryBeamMesh;
     public float InteractRange => pickupRange;
     internal Vector3 ContactPoint
     {
@@ -192,6 +196,168 @@ public class ItemPickup : MonoBehaviour, IInteractable
         {
             CreateDisplayPivot();
         }
+
+        if (GameArchitecture.GameModeLaunchContext.IsMercenariesMode)
+        {
+            EnsureMercenaryDropBeam();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        CleanupMercenaryDropBeam();
+    }
+
+    private void EnsureMercenaryDropBeam()
+    {
+        if (mercenaryBeamObj != null || item == null)
+        {
+            return;
+        }
+
+        Color beamColor = ResolveMercenaryBeamColor(item);
+        Shader shader = Shader.Find("Legacy Shaders/Particles/Additive");
+        if (shader == null)
+        {
+            shader = Shader.Find("Sprites/Default");
+        }
+
+        if (shader == null)
+        {
+            return;
+        }
+
+        mercenaryBeamObj = new GameObject("佣兵掉落光柱");
+        mercenaryBeamObj.transform.SetParent(transform, false);
+        mercenaryBeamObj.transform.localPosition = new Vector3(0f, 0.72f, 0f);
+        mercenaryBeamObj.transform.localScale = new Vector3(0.28f, 1.45f, 0.28f);
+
+        MeshFilter mf = mercenaryBeamObj.AddComponent<MeshFilter>();
+        mf.sharedMesh = GetOrCreateMercenaryBeamMesh();
+        MeshRenderer mr = mercenaryBeamObj.AddComponent<MeshRenderer>();
+        mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+        mr.receiveShadows = false;
+
+        mercenaryBeamMaterial = new Material(shader);
+        mercenaryBeamMaterial.mainTexture = GetOrCreateMercenaryBeamTexture();
+        mercenaryBeamMaterial.color = beamColor;
+        mr.sharedMaterial = mercenaryBeamMaterial;
+    }
+
+    private void CleanupMercenaryDropBeam()
+    {
+        if (mercenaryBeamObj != null)
+        {
+            Destroy(mercenaryBeamObj);
+            mercenaryBeamObj = null;
+        }
+
+        if (mercenaryBeamMaterial != null)
+        {
+            Destroy(mercenaryBeamMaterial);
+            mercenaryBeamMaterial = null;
+        }
+    }
+
+    private static Color ResolveMercenaryBeamColor(ItemData targetItem)
+    {
+        if (targetItem == null)
+        {
+            return new Color(0.85f, 0.88f, 1f, 0.35f);
+        }
+
+        bool isGrenade = !string.IsNullOrEmpty(targetItem.itemId)
+            && (targetItem.itemId.IndexOf("grenade", System.StringComparison.OrdinalIgnoreCase) >= 0
+                || targetItem.itemId.IndexOf("flash", System.StringComparison.OrdinalIgnoreCase) >= 0);
+        if (!isGrenade && !string.IsNullOrEmpty(targetItem.displayName))
+        {
+            isGrenade = targetItem.displayName.IndexOf("手雷", System.StringComparison.Ordinal) >= 0
+                || targetItem.displayName.IndexOf("闪光", System.StringComparison.Ordinal) >= 0;
+        }
+
+        if (isGrenade)
+        {
+            return new Color(0.62f, 0.90f, 1f, 0.44f);
+        }
+
+        if (targetItem.itemType == ItemType.Ammo)
+        {
+            return new Color(1f, 0.36f, 0.58f, 0.44f);
+        }
+
+        if (targetItem.itemType == ItemType.Healing)
+        {
+            return new Color(0.30f, 0.96f, 0.46f, 0.44f);
+        }
+
+        return new Color(1f, 0.86f, 0.42f, 0.38f);
+    }
+
+    private static Texture2D GetOrCreateMercenaryBeamTexture()
+    {
+        if (sharedMercenaryBeamTex != null)
+        {
+            return sharedMercenaryBeamTex;
+        }
+
+        const int width = 32;
+        const int height = 64;
+        Texture2D tex = new Texture2D(width, height, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color32[] pixels = new Color32[width * height];
+        for (int y = 0; y < height; y++)
+        {
+            float v = (float)y / (height - 1);
+            // 底部较亮，向上柔和渐隐，贴合 RE4R 垂直细光柱。
+            float vertFade = Mathf.Pow(1f - v, 1.65f) * Mathf.Clamp01(v * 6f);
+            for (int x = 0; x < width; x++)
+            {
+                float u = Mathf.Abs(((float)x / (width - 1)) - 0.5f) * 2f;
+                float horizFade = Mathf.Pow(Mathf.Clamp01(1f - u), 2.1f);
+                byte alpha = (byte)Mathf.RoundToInt(vertFade * horizFade * 255f);
+                pixels[y * width + x] = new Color32(255, 255, 255, alpha);
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(false, false);
+        sharedMercenaryBeamTex = tex;
+        return sharedMercenaryBeamTex;
+    }
+
+    private static Mesh GetOrCreateMercenaryBeamMesh()
+    {
+        if (sharedMercenaryBeamMesh != null)
+        {
+            return sharedMercenaryBeamMesh;
+        }
+
+        // 正交十字双面竖片，避免从侧面看完全消失且不依赖额外广告牌 Update。
+        Vector3[] verts = new Vector3[]
+        {
+            new Vector3(-0.5f, -0.5f, 0f), new Vector3(0.5f, -0.5f, 0f), new Vector3(0.5f, 0.5f, 0f), new Vector3(-0.5f, 0.5f, 0f),
+            new Vector3(0f, -0.5f, -0.5f), new Vector3(0f, -0.5f, 0.5f), new Vector3(0f, 0.5f, 0.5f), new Vector3(0f, 0.5f, -0.5f)
+        };
+        Vector2[] uvs = new Vector2[]
+        {
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f),
+            new Vector2(0f, 0f), new Vector2(1f, 0f), new Vector2(1f, 1f), new Vector2(0f, 1f)
+        };
+        int[] tris = new int[]
+        {
+            0, 1, 2, 0, 2, 3, 2, 1, 0, 3, 2, 0,
+            4, 5, 6, 4, 6, 7, 6, 5, 4, 7, 6, 4
+        };
+
+        Mesh mesh = new Mesh();
+        mesh.name = "MercenaryDropBeamCrossQuad";
+        mesh.vertices = verts;
+        mesh.uv = uvs;
+        mesh.triangles = tris;
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        sharedMercenaryBeamMesh = mesh;
+        return sharedMercenaryBeamMesh;
     }
 
     private void SeatGroundDrop()
@@ -359,7 +525,10 @@ public class ItemPickup : MonoBehaviour, IInteractable
             return;
         }
 
-        if (TryCollect(out bool firstAcquisition) && firstAcquisition && ItemInspectionUI.Instance != null)
+        if (TryCollect(out bool firstAcquisition)
+            && !GameArchitecture.GameModeLaunchContext.IsMercenariesMode
+            && firstAcquisition
+            && ItemInspectionUI.Instance != null)
         {
             ItemInspectionUI.Instance.Show(item);
         }

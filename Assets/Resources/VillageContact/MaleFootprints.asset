@@ -1,0 +1,42 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4e8a881973863f4788183dc0be02ceb, type: 3}
+  m_Name: MaleFootprints
+  m_EditorClassIdentifier: 
+  surfaces:
+  - surfaceType: 0
+    walkEvent: {fileID: 11400000, guid: 0cc2c649466946d4ca18df54dd18a551, type: 2}
+    runEvent: {fileID: 11400000, guid: be979900fa82c5140a94ca6a167e2a4b, type: 2}
+    sprintEvent: {fileID: 0}
+    crouchEvent: {fileID: 0}
+  - surfaceType: 4
+    walkEvent: {fileID: 11400000, guid: 2d6b1238ea3bdf643aaf917dc556bc79, type: 2}
+    runEvent: {fileID: 11400000, guid: e601830addaf7074dbb125aefe4ad697, type: 2}
+    sprintEvent: {fileID: 0}
+    crouchEvent: {fileID: 0}
+  - surfaceType: 1
+    walkEvent: {fileID: 11400000, guid: 06ed0e496efbbf3478de514d8a022012, type: 2}
+    runEvent: {fileID: 11400000, guid: 3ca5423f896e82c42884adb183a3dfc2, type: 2}
+    sprintEvent: {fileID: 0}
+    crouchEvent: {fileID: 0}
+  - surfaceType: 6
+    walkEvent: {fileID: 11400000, guid: 9565cff6c7724d442a6db54938e9335d, type: 2}
+    runEvent: {fileID: 11400000, guid: 182deaa26694adb448ab073cd8276e25, type: 2}
+    sprintEvent: {fileID: 0}
+    crouchEvent: {fileID: 0}
+  - surfaceType: 8
+    walkEvent: {fileID: 11400000, guid: e2d1b9763f7aae3469e594fb3b2b3ec5, type: 2}
+    runEvent: {fileID: 11400000, guid: de17a176d97d00748b972c5e27ce19c5, type: 2}
+    sprintEvent: {fileID: 0}
+    crouchEvent: {fileID: 0}
+  defaultWalkEvent: {fileID: 11400000, guid: 9565cff6c7724d442a6db54938e9335d, type: 2}
+  defaultRunEvent: {fileID: 11400000, guid: 182deaa26694adb448ab073cd8276e25, type: 2}

@@ -7,6 +7,8 @@ public partial class LeonAnimRig
     [SerializeField] private Vector3 nativeCqbrAimForward;
     [SerializeField] private WeaponBase nativeW870Weapon;
     [SerializeField] private Vector3 nativeW870AimForward;
+    [SerializeField] private WeaponBase nativeSpringfieldWeapon;
+    [SerializeField] private Vector3 nativeSpringfieldAimForward;
     [SerializeField] private WeaponBase nativePistolWeapon;
     [SerializeField] private Vector3 nativePistolAimForward;
     [SerializeField] private AnimationClip nativePistolReadyMechanism;
@@ -55,9 +57,232 @@ public partial class LeonAnimRig
     private Quaternion lookPitchAfter;
     private float lookPitchOffset;
     private bool lookPitchApplied;
+    private Transform throwableEarLeft;
+    private Transform throwableEarRight;
+    private float throwableLookWeight;
+    private RE4.ChapterOne.ChapterOneArmAim.Arm springfieldSupportArm;
+    private Transform springfieldMiddleBase;
+    private readonly Transform[] supportBones = new Transform[3];
+    private readonly Quaternion[] supportBefore = new Quaternion[3];
+    private readonly Quaternion[] supportAfter = new Quaternion[3];
+    private bool supportApplied;
+
+    // 在白盒的 0160 持枪首姿上标定掌面。方向相对模型，避免混合步态带走手腕。
+    private static readonly Vector3 supportPalm = new Vector3(-0.013f, 0.015f, 0.420f);
+    private static readonly Quaternion supportRotation = Quaternion.AngleAxis(8f, Vector3.forward)
+        * new Quaternion(-0.376315f, -0.831004f, -0.392881f, 0.116040f).normalized;
+
+    private void BindSpringfieldSupport(Transform wrist)
+    {
+        if (wrist == null || wrist.parent == null || wrist.parent.parent == null)
+        {
+            return;
+        }
+        springfieldMiddleBase = wrist.Find("arm left finger middle a");
+        if (springfieldMiddleBase == null)
+        {
+            return;
+        }
+        supportBones[0] = wrist.parent.parent;
+        supportBones[1] = wrist.parent;
+        supportBones[2] = wrist;
+        springfieldSupportArm = new RE4.ChapterOne.ChapterOneArmAim.Arm(wrist);
+    }
+
+    private void RestoreSpringfieldSupport()
+    {
+        if (!supportApplied)
+        {
+            return;
+        }
+        for (int i = 0; i < supportBones.Length; i++)
+        {
+            Transform bone = supportBones[i];
+            if (bone != null && bone.localRotation.Equals(supportAfter[i]))
+            {
+                bone.localRotation = supportBefore[i];
+            }
+        }
+        supportApplied = false;
+    }
+
+    // 最终镜头对齐后重新取样，避免转镜、移动层和贴地修正沿用前一姿态的手腕目标。
+    internal void RefreshSpringfieldSupportForRender()
+    {
+        if (!isActiveAndEnabled || controller == null || controller.IsHeldByTrap)
+        {
+            return;
+        }
+        RestoreSpringfieldSupport();
+        ApplySpringfieldSupport();
+    }
+
+    private LeonWeaponHandler longGunHolder;
+    private Transform rightIndexContact;
+    private WeaponBase mountedLongGun;
+    private Quaternion socketRotation;
+    private Vector3 socketPosition;
+    private Quaternion longGunChestRotation = Quaternion.identity;
+    private Transform rightGripPalm;
+    private Quaternion lastLongGunAimRotation = Quaternion.identity;
+
+    // 仅调整武器根节点。手腕、手指及两臂保持动画采样结果，换弹和收拔时让副手自由离枪。
+    private void FollowAnimatedGrip(WeaponBase weapon)
+    {
+        if (weapon == null || rightIndexContact == null || springfieldMiddleBase == null)
+        {
+            return;
+        }
+        Transform model = weapon.transform;
+        if (mountedLongGun != weapon)
+        {
+            if (mountedLongGun != null)
+            {
+                mountedLongGun.transform.SetLocalPositionAndRotation(socketPosition, socketRotation);
+            }
+            lastLongGunAimRotation = Quaternion.identity;
+            mountedLongGun = weapon;
+            socketRotation = model.localRotation;
+            socketPosition = model.localPosition;
+            longGunChestRotation = Quaternion.identity;
+        }
+        Transform socket = model.parent;
+        Vector3 index = socket.InverseTransformPoint(rightIndexContact.position);
+        Vector3 axis = socket.InverseTransformPoint(springfieldMiddleBase.position) - index;
+        LeonWeaponHandler.ReadLongGunGrip(currentWeapon, out Vector3 trigger, out Vector3 support);
+        Vector3 rail = support - trigger;
+        float weight = 1f - Mathf.Max(anim.GetLayerWeight(LeonAnimatorDriver.LayerFullBodyAction),
+            anim.GetLayerWeight(LeonAnimatorDriver.LayerWeaponAction));
+        if (axis.sqrMagnitude < 0.025f || axis.sqrMagnitude > 0.30f || isDead)
+        {
+            weight = 0f;
+        }
+        Quaternion alignment = Quaternion.FromToRotation(socketRotation * rail, axis);
+        Quaternion heldRotation = alignment * socketRotation;
+        // 以两手连线为轴校正枪的滚转，保持扳机、护木相对双手的接触位置。
+        Vector3 up = socket.InverseTransformDirection(transform.up);
+        Vector3 vertical = Vector3.ProjectOnPlane(up, axis);
+        if (vertical.sqrMagnitude > 0.08f)
+        {
+            Vector3 modelUp = Vector3.ProjectOnPlane(heldRotation * Vector3.up, axis);
+            float roll = Vector3.SignedAngle(modelUp, vertical, axis);
+            heldRotation = Quaternion.AngleAxis(roll, axis) * heldRotation;
+        }
+        Quaternion target = Quaternion.Slerp(socketRotation, heldRotation, weight);
+        Vector3 position = Vector3.Lerp(socketPosition, index - target * trigger, weight);
+        if (currentWeapon == WeaponType.RiotGun && !isDead)
+        {
+            float handWeight = 1f - anim.GetLayerWeight(LeonAnimatorDriver.LayerFullBodyAction);
+            position = Vector3.Lerp(socketPosition, index - target * trigger, handWeight);
+        }
+        bool shotgunReload = currentWeapon == WeaponType.RiotGun
+            && (driver.NativeW870ReloadActive || driver.IsNativeW870ReloadPlaying()
+                || controller.currentState == LeonState.Reloading);
+        if (!isDead && rightGripPalm != null && (driver.IsNativeW870SwitchPlaying() || shotgunReload))
+        {
+            // 收拔时食指会伸直、左手会离开枪体。用握把处的掌指关节和腕骨标定单手握持。
+            Vector3 palmLocal = new Vector3(0.011f, -0.037f, 0.003f);
+            Quaternion wristOffset = new Quaternion(-0.36f, 0.59f, 0.408f, 0.597f).normalized;
+            if (currentWeapon == WeaponType.Stingray)
+            {
+                palmLocal = new Vector3(0.014f, -0.033f, -0.036f);
+                wristOffset = new Quaternion(0.344f, -0.765f, -0.352f, -0.415f).normalized;
+            }
+            Quaternion wristRotation = Quaternion.Inverse(socket.rotation) * rightGripPalm.parent.rotation;
+            Quaternion singleHand = wristRotation * wristOffset;
+            Vector3 palm = socket.InverseTransformPoint(rightGripPalm.position);
+            float switchWeight = anim.GetLayerWeight(LeonAnimatorDriver.LayerWeaponAction);
+            float bodyWeight = 1f - anim.GetLayerWeight(LeonAnimatorDriver.LayerFullBodyAction);
+            float blend = Mathf.SmoothStep(0f, 1f, switchWeight);
+            // 左掌靠近护木才参与定向，单手取枪阶段保持手腕滚转。
+            Vector3 handSpan = socket.InverseTransformPoint(springfieldMiddleBase.position) - palm;
+            Vector3 foreEnd = singleHand * (support - palmLocal);
+            float reach = Mathf.InverseLerp(0.13f, 0.27f, handSpan.magnitude);
+            float proximity = 1f - Mathf.InverseLerp(0.42f, 0.53f, handSpan.magnitude);
+            float approach = Mathf.InverseLerp(0.28f, 0.85f, Vector3.Dot(handSpan.normalized, foreEnd.normalized));
+            float supportWeight = Mathf.SmoothStep(0f, 1f, reach * proximity * approach);
+            Quaternion supported = Quaternion.FromToRotation(foreEnd, handSpan) * singleHand;
+            singleHand = Quaternion.Slerp(singleHand, supported, supportWeight);
+            if (shotgunReload)
+            {
+                // 填弹手移向弹仓时由握把手独立承重，回到护木再交还双手定向。
+                singleHand = Quaternion.Slerp(wristRotation * wristOffset, supported, supportWeight * proximity);
+            }
+            Quaternion rotation = Quaternion.Slerp(heldRotation, singleHand, blend);
+            Vector3 grip = Vector3.Lerp(index - rotation * trigger, palm - rotation * palmLocal, blend);
+            target = Quaternion.Slerp(socketRotation, rotation, bodyWeight);
+            position = Vector3.Lerp(socketPosition, grip, bodyWeight);
+        }
+        model.SetLocalPositionAndRotation(position, target);
+    }
+
+    private WeaponBase ResolveSupportWeapon()
+    {
+        if (currentWeapon == WeaponType.SpringfieldM1903)
+        {
+            return nativeSpringfieldWeapon;
+        }
+        if (currentWeapon != WeaponType.RiotGun && currentWeapon != WeaponType.Stingray)
+        {
+            return null;
+        }
+        if (longGunHolder == null && !TryGetComponent(out longGunHolder))
+        {
+            return null;
+        }
+        return longGunHolder.GetWeapon(currentWeapon);
+    }
+
+    private void ApplySpringfieldSupport()
+    {
+        if (currentWeapon != WeaponType.SpringfieldM1903)
+        {
+            return;
+        }
+        WeaponBase supportWeapon = nativeSpringfieldWeapon;
+        if (springfieldSupportArm == null || springfieldMiddleBase == null
+            || supportWeapon == null || supportWeapon.VisualModel == null || ikPhase != WeaponIKPhase.Stable
+            || isDead || driver == null || driver.IsLightHitPose
+            || controller == null || controller.currentState == LeonState.Staggered
+            || anim.GetLayerWeight(LeonAnimatorDriver.LayerFullBodyAction) > 0.01f
+            || anim.GetLayerWeight(LeonAnimatorDriver.LayerWeaponAction) > 0.01f)
+        {
+            return;
+        }
+
+        float weight = Mathf.SmoothStep(0f, 1f, driver.NativeW870AimCorrectionWeight * 3f);
+        // 握持跟随瞄准意图与拉栓事务，避免步态混合时随瞄准层权重一起松手。
+        if (controller.IsAiming || driver.NativeW870FireCycleActive)
+        {
+            weight = 1f;
+        }
+        Transform model = supportWeapon.VisualModel.transform;
+        if (weight <= 0f || !model.gameObject.activeInHierarchy)
+        {
+            return;
+        }
+
+        // 先确定腕角，再由掌面接触点反推腕部目标。保留原片段的手指和肘部弯曲方向。
+        Transform wrist = springfieldSupportArm.wrist;
+        Vector3 palmOffset = wrist.InverseTransformDirection(springfieldMiddleBase.position - wrist.position) * 0.7f;
+        Quaternion orientation = model.rotation * supportRotation;
+        Vector3 target = model.TransformPoint(supportPalm) - orientation * palmOffset;
+        for (int i = 0; i < supportBones.Length; i++)
+        {
+            supportBefore[i] = supportBones[i].localRotation;
+        }
+        springfieldSupportArm.Solve(Vector3.Lerp(wrist.position, target, weight),
+            Quaternion.Slerp(wrist.rotation, orientation, weight), -transform.up);
+        for (int i = 0; i < supportBones.Length; i++)
+        {
+            supportAfter[i] = supportBones[i].localRotation;
+        }
+        supportApplied = true;
+    }
 
     internal void RestoreNativePresentationOffsets()
     {
+        RestoreSpringfieldSupport();
         if (lookPitchApplied && lookPitchNeck != null && lookPitchNeck.localRotation.Equals(lookPitchAfter))
         {
             lookPitchNeck.localRotation = lookPitchBefore;
@@ -91,23 +316,156 @@ public partial class LeonAnimRig
         nativeW870HeadAdjusted = false;
     }
 
+    private static readonly int stingrayStandingReload = Animator.StringToHash("StingrayReload");
+    private static readonly int stingrayCrouchReload = Animator.StringToHash("StingrayCrouchReload");
+    private WeaponBase animatedReloadWeapon;
+
+    private void RestoreStingrayReload()
+    {
+        if (animatedReloadWeapon != null)
+        {
+            if (animatedReloadWeapon.WeaponAudioRef != null)
+            {
+                animatedReloadWeapon.WeaponAudioRef.ResetReloadCues();
+            }
+            animatedReloadWeapon.RestoreReloadMechanism();
+            animatedReloadWeapon = null;
+        }
+    }
+
+    private static readonly int[] riotMechanismStates = System.Array.ConvertAll(new[]
+    {
+        "RiotGunReloadStart", "RiotGunReloadLoop", "RiotGunReloadFinish",
+        "RiotGunCrouchReloadStart", "RiotGunCrouchReloadLoop", "RiotGunCrouchReloadFinish"
+    }, Animator.StringToHash);
+
+    private void UpdateLongGunReload()
+    {
+        if (currentWeapon is not (WeaponType.Stingray or WeaponType.RiotGun) || isDead || driver == null
+            || controller == null || controller.currentState != LeonState.Reloading || anim == null)
+        {
+            RestoreStingrayReload();
+            return;
+        }
+        int layer = LeonAnimatorDriver.LayerWeaponAction;
+        AnimatorStateInfo state = anim.GetCurrentAnimatorStateInfo(layer);
+        if (anim.IsInTransition(layer))
+        {
+            state = anim.GetNextAnimatorStateInfo(layer);
+        }
+        float progress = Mathf.Clamp01(state.normalizedTime);
+        if (currentWeapon == WeaponType.RiotGun)
+        {
+            int index = System.Array.IndexOf(riotMechanismStates, state.shortNameHash);
+            if (index < 0)
+            {
+                RestoreStingrayReload();
+                return;
+            }
+            // 原枪械三段轨道按 60 帧拼接，最后一帧只用于取消或退出时收回弹壳。
+            int stage = index % 3;
+            if (stage == 0)
+            {
+                progress = progress * 80f / 358f;
+            }
+            else if (stage == 1)
+            {
+                progress = (81f + progress * 193f) / 358f;
+            }
+            else
+            {
+                progress = (275f + progress * 82f) / 358f;
+            }
+        }
+        else if (state.shortNameHash != stingrayStandingReload && state.shortNameHash != stingrayCrouchReload)
+        {
+            RestoreStingrayReload();
+            return;
+        }
+
+        WeaponBase weapon = ResolveSupportWeapon();
+        if (weapon != animatedReloadWeapon)
+        {
+            RestoreStingrayReload();
+            animatedReloadWeapon = weapon;
+        }
+        if (animatedReloadWeapon != null)
+        {
+            // 这里只同步模型，装填仍由动作事务提交。
+            animatedReloadWeapon.SampleReloadMechanism(progress);
+            if (animatedReloadWeapon.WeaponAudioRef != null)
+            {
+                animatedReloadWeapon.WeaponAudioRef.SampleReloadCues(currentWeapon, progress);
+            }
+        }
+    }
+
     private void UpdateNativeGunPresentation()
     {
+        UpdateLongGunReload();
         RestoreNativePresentationOffsets();
         if (controller != null && controller.IsHeldByTrap)
         {
+            ResetSpringfieldMechanism();
             lookPitchOffset = 0f;
             return;
         }
         if (nativeKnifeAim != null && nativeKnifeAim.ShouldTrackKnifeAimPitch)
         {
+            ResetSpringfieldMechanism();
             return;
         }
         nativeKnifePitch = 0f;
         UpdateNativeFirearmPresentation();
+        UpdateSpringfieldMechanism();
+        ApplySpringfieldSupport();
         UpdateRelaxedLookPitch();
     }
 
+    private void UpdateSpringfieldMechanism()
+    {
+        if (nativeSpringfieldWeapon == null || nativeSpringfieldWeapon.SpringfieldTriggerContact == null)
+        {
+            return;
+        }
+
+        if (currentWeapon != WeaponType.SpringfieldM1903 || ikPhase != WeaponIKPhase.Stable || isDead || driver == null)
+        {
+            ResetSpringfieldMechanism();
+            if (currentWeapon == WeaponType.SpringfieldM1903 && !isDead && driver != null
+                && (ikPhase == WeaponIKPhase.Equip || ikPhase == WeaponIKPhase.Reload)
+                && driver.TryReadSpringfieldWeaponAction(out WeaponActionType action, out W870ReloadStage reloadStage, out float progress))
+            {
+                nativeSpringfieldWeapon.SampleSpringfieldMechanismAction(action, reloadStage, progress);
+            }
+            else
+            {
+                nativeSpringfieldWeapon.SetSpringfieldMechanismAim(false);
+            }
+            return;
+        }
+
+        if (driver.TryReadSpringfieldBolt(out float boltProgress))
+        {
+            nativeSpringfieldWeapon.SampleSpringfieldBoltCycle(boltProgress);
+            return;
+        }
+ 
+        nativeSpringfieldWeapon.FinishSpringfieldBoltCycle();
+        if (!driver.NativeW870ShotActive)
+        {
+            nativeSpringfieldWeapon.SetSpringfieldMechanismAim(controller != null && controller.IsAiming);
+        }
+    }
+ 
+    private void ResetSpringfieldMechanism()
+    {
+        if (nativeSpringfieldWeapon != null)
+        {
+            nativeSpringfieldWeapon.FinishSpringfieldBoltCycle();
+        }
+    }
+ 
     private void UpdateRelaxedLookPitch()
     {
         if (controller == null || controller.playerCamera == null || nativeCqbrAimSpine == null)
@@ -121,7 +479,14 @@ public partial class LeonAnimRig
                 if (bone.name == "head neck upper")
                 {
                     lookPitchNeck = bone;
-                    break;
+                }
+                else if (bone.name == "head ear left upper")
+                {
+                    throwableEarLeft = bone;
+                }
+                else if (bone.name == "head ear right upper")
+                {
+                    throwableEarRight = bone;
                 }
             }
         }
@@ -130,6 +495,10 @@ public partial class LeonAnimRig
             return;
         }
 
+        if (UpdateThrowableLook())
+        {
+            return;
+        }
         float targetPitch = 0f;
         bool relaxed = controller.currentState == LeonState.Idle || controller.currentState == LeonState.Walking
             || controller.currentState == LeonState.Running || controller.currentState == LeonState.Sprinting;
@@ -146,6 +515,53 @@ public partial class LeonAnimRig
             lookPitchAfter = lookPitchNeck.localRotation;
             lookPitchApplied = true;
         }
+    }
+
+    private bool UpdateThrowableLook()
+    {
+        if (isDead || driver == null || !ProjectileBase.IsThrowable(currentWeapon)
+            || controller.IsolateObserveCameraSteering || throwableEarLeft == null || throwableEarRight == null)
+        {
+            throwableLookWeight = 0f;
+            return false;
+        }
+
+        float target = 0f;
+        if (controller.IsAiming && !controller.IsCrouching)
+        {
+            target = 1f;
+        }
+        throwableLookWeight = Mathf.MoveTowards(throwableLookWeight, target, Time.deltaTime * 8f);
+        float weight = Mathf.Min(throwableLookWeight, driver.ThrowablePoseWeight);
+        if (weight <= 0f)
+        {
+            return false;
+        }
+
+        // 耳间轴给出动画后的实际水平朝向，移动姿态超出颈部范围时由胸椎分担。
+        Vector3 across = throwableEarRight.position - throwableEarLeft.position;
+        Vector3 facing = Vector3.Cross(across, Vector3.up);
+        Vector3 aim = Vector3.ProjectOnPlane(controller.playerCamera.transform.forward, Vector3.up);
+        if (facing.sqrMagnitude < 0.0001f || aim.sqrMagnitude < 0.0001f)
+        {
+            return false;
+        }
+        float yaw = Mathf.Clamp(Vector3.SignedAngle(facing, aim, Vector3.up), -95f, 95f);
+        float chestYaw = yaw - Mathf.Clamp(yaw, -35f, 35f);
+        if (Mathf.Abs(chestYaw) > 0.001f)
+        {
+            nativeCqbrSpineBeforeAim = nativeCqbrAimSpine.localRotation;
+            nativeCqbrAimSpine.rotation = Quaternion.AngleAxis(chestYaw * weight, Vector3.up) * nativeCqbrAimSpine.rotation;
+            nativeCqbrSpineAfterAim = nativeCqbrAimSpine.localRotation;
+            nativeCqbrSpineAdjusted = true;
+            yaw -= chestYaw;
+        }
+        lookPitchBefore = lookPitchNeck.localRotation;
+        lookPitchNeck.rotation = Quaternion.AngleAxis(yaw * weight, Vector3.up) * lookPitchNeck.rotation;
+        lookPitchAfter = lookPitchNeck.localRotation;
+        lookPitchApplied = true;
+        lookPitchOffset = 0f;
+        return true;
     }
 
     internal void ApplyKnifeAimAfterPose()
@@ -189,6 +605,72 @@ public partial class LeonAnimRig
         }
     }
 
+    // 镜头构图完成后、蒙皮更新前补偿视线残差，双手随同一上身骨骼运动。
+    internal void AlignIronSightForRender(Quaternion viewRotation, float weight)
+    {
+        if (!isActiveAndEnabled || isDead || !nativeCqbrSpineAdjusted || driver == null
+            || driver.NativeW870FireCycleActive || nativeSpringfieldWeapon == null
+            || nativeAimAppliedWeapon != nativeSpringfieldWeapon || !controller.IsAiming
+            || nativeSpringfieldWeapon.VisualModel == null
+            || !nativeSpringfieldWeapon.TryGetAdsPose(WeaponAimStyle.IronSightAds, out Pose sight, out _))
+        {
+            return;
+        }
+
+        Vector3 up = nativeSpringfieldWeapon.VisualModel.transform.up;
+        Quaternion current = Quaternion.LookRotation(sight.rotation * Vector3.forward, up);
+        Quaternion residual = viewRotation * Quaternion.Inverse(current);
+        Quaternion correction = Quaternion.Slerp(Quaternion.identity, residual, weight);
+        nativeCqbrAimSpine.rotation = correction * nativeCqbrAimSpine.rotation;
+        nativeCqbrSpineAfterAim = nativeCqbrAimSpine.localRotation;
+    }
+
+    internal void AlignShoulderFirearmForRender(Quaternion viewRotation)
+    {
+        if (!isActiveAndEnabled || isDead || controller == null || !controller.IsAiming
+            || !nativeCqbrSpineAdjusted || nativeCqbrAimWeight < 0.01f || nativeAimAppliedWeapon == null
+            || currentWeapon is not (WeaponType.Pistol or WeaponType.Shotgun or WeaponType.Stingray or WeaponType.RiotGun or WeaponType.Rifle or WeaponType.SpringfieldM1903)
+            || controller.currentState is not (LeonState.Aiming or LeonState.Shooting))
+        {
+            return;
+        }
+        float weight = Mathf.SmoothStep(0f, 1f, nativeCqbrAimWeight);
+        if (currentWeapon == WeaponType.SpringfieldM1903 && driver.NativeW870FireCycleActive && !driver.NativeW870ShotActive)
+        {
+            return;
+        }
+        if (currentWeapon == WeaponType.Stingray)
+        {
+            // 机瞄与光学镜使用同一枪身轴线，镜头位置由最终的瞄具挂点提供。
+            Quaternion sightCorrection = viewRotation * Quaternion.Inverse(nativeAimAppliedWeapon.transform.rotation);
+            nativeCqbrAimSpine.rotation = Quaternion.Slerp(Quaternion.identity, sightCorrection, weight)
+                * nativeCqbrAimSpine.rotation;
+            nativeCqbrSpineAfterAim = nativeCqbrAimSpine.localRotation;
+            return;
+        }
+        Vector3 viewForward = viewRotation * Vector3.forward;
+        Transform muzzle = nativeAimAppliedWeapon.muzzlePoint;
+        if (muzzle == null)
+        {
+            return;
+        }
+        Vector3 barrelDirection = muzzle.forward;
+        if (currentWeapon == WeaponType.Rifle)
+        {
+            // CQBR 的枪口节点带有安装旋转，使用已有的胸椎空间枪管标定轴。
+            barrelDirection = nativeCqbrAimSpine.TransformDirection(nativeCqbrAimForward).normalized;
+        }
+        if (Vector3.Dot(barrelDirection, viewForward) < 0.6f)
+        {
+            return;
+        }
+        // 取镜头已包含累积反冲的最终方向，让上身与双臂共同补足残差，避免重复叠加镜头反冲。
+        Quaternion residual = Quaternion.FromToRotation(barrelDirection, viewForward);
+        nativeCqbrAimSpine.rotation = Quaternion.Slerp(Quaternion.identity, residual, weight)
+            * nativeCqbrAimSpine.rotation;
+        nativeCqbrSpineAfterAim = nativeCqbrAimSpine.localRotation;
+    }
+
     private void UpdateNativeFirearmPresentation()
     {
         WeaponBase weapon = null;
@@ -208,6 +690,19 @@ public partial class LeonAnimRig
             {
                 weapon = nativeW870Weapon;
                 forward = nativeW870AimForward;
+                targetWeight = driver.NativeW870AimCorrectionWeight;
+            }
+            else if (!isDead && driver != null && currentWeapon is WeaponType.RiotGun or WeaponType.Stingray)
+            {
+                weapon = ResolveSupportWeapon();
+                FollowAnimatedGrip(weapon);
+                forward = Vector3.forward;
+                targetWeight = driver.NativeW870AimCorrectionWeight;
+            }
+            else if (!isDead && driver != null && currentWeapon == WeaponType.SpringfieldM1903)
+            {
+                weapon = nativeSpringfieldWeapon;
+                forward = nativeSpringfieldAimForward;
                 targetWeight = driver.NativeW870AimCorrectionWeight;
             }
             else if (!isDead && driver != null && currentWeapon == WeaponType.Pistol && nativePistolWeapon != null)
@@ -247,19 +742,90 @@ public partial class LeonAnimRig
             aimForward = controller.CameraController.gameplayDriver.CurrentAimWorldForward;
         }
         var aimPoint = cameraTransform.position + aimForward * 100f;
+        if (currentWeapon == WeaponType.RiotGun && controller.IsAiming && controller.CameraController != null)
+        {
+            // 使用实际视口准星的目标，轨道方向没有包含越肩构图产生的偏角。
+            aimPoint = controller.CameraController.ResolveAimPoint(weapon.data.range);
+            // 俯视脚下时，目标可能就在枪口后方。退回稳定的视线方向，避免水平投影反向。
+            Vector3 toTarget = aimPoint - muzzle.position;
+            if (Vector3.Dot(toTarget, cameraTransform.forward) < 1.2f)
+            {
+                aimPoint = cameraTransform.position + cameraTransform.forward * 12f;
+            }
+        }
         var direction = nativeCqbrAimSpine.TransformDirection(forward);
+        if (currentWeapon is WeaponType.RiotGun or WeaponType.Stingray)
+        {
+            direction = muzzle.forward;
+        }
+        if (currentWeapon == WeaponType.SpringfieldM1903
+            && driver != null
+            && driver.NativeW870FireCycleActive
+            && weapon.TryGetAdsPose(WeaponAimStyle.IronSightAds, out Pose liveBoltSight, out _))
+        {
+            // 拉栓动画期间手部会带动枪身相对脊柱侧偏，改用实时枪管轴向对齐相机正前方，
+            // 仅保留极轻微的自然拉栓倾角，确保枪身始终指向正前方。
+            Vector3 liveBarrelForward = liveBoltSight.rotation * Vector3.forward;
+            if (liveBarrelForward.sqrMagnitude > 0.0001f)
+            {
+                direction = Vector3.Slerp(direction.normalized, liveBarrelForward.normalized, 0.88f);
+            }
+        }
         Vector3 targetDirection = aimPoint - muzzle.position;
+        float steepAim = 0f;
+        if (currentWeapon == WeaponType.RiotGun && controller.IsAiming)
+        {
+            // 高低角沿用散弹枪的视线轴，防止近处地面命中点越过枪口后改变水平朝向。
+            steepAim = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.42f, 0.78f, Mathf.Abs(aimForward.y)));
+            targetDirection = Vector3.Slerp(targetDirection.normalized, aimForward.normalized, steepAim);
+        }
+        if (weapon == nativeSpringfieldWeapon && controller.IsAiming && !driver.NativeW870FireCycleActive
+            && controller.CameraController != null && controller.CameraController.gameplayDriver != null
+            && controller.CameraController.gameplayDriver.IsSpringfieldIronSight
+            && weapon.TryGetAdsPose(WeaponAimStyle.IronSightAds, out Pose ironSight, out _))
+        {
+            direction = ironSight.rotation * Vector3.forward;
+            // 镜头最终俯仰还包含构图修正，不能直接拿轨道角度当作画面中心。
+            targetDirection = cameraTransform.forward;
+        }
         Quaternion correction = ComputeAimCorrectionWithoutRoll(
             direction,
             targetDirection,
             controller.transform.right,
             out Vector3 pitchAxis,
             out float purePitchAngle);
-        correction = Quaternion.RotateTowards(Quaternion.identity, correction, 80f);
+        if (currentWeapon == WeaponType.RiotGun && controller.IsAiming && steepAim < 1f && nativeW870SpineLower != null
+            && nativeW870SpineMiddle != null)
+        {
+            // 近距离按实际胸椎分担比例估算枪口。腰部保持基础姿态，避免俯视时身体整体侧翻。
+            Vector3 middle = nativeW870SpineMiddle.position;
+            Vector3 upper = nativeCqbrAimSpine.position;
+            for (int pass = 0; pass < 4; pass++)
+            {
+                Quaternion middleTurn = Quaternion.Slerp(Quaternion.identity, correction, 0.22f);
+                Vector3 predicted = middle + middleTurn * (upper - middle) + correction * (muzzle.position - upper);
+                Vector3 remaining = aimPoint - predicted;
+                if (Vector3.Dot(remaining, correction * direction) < 0.15f
+                    || Vector3.Dot(remaining, controller.transform.forward) < 0.1f)
+                {
+                    break;
+                }
+                Vector3 refined = Vector3.Slerp(remaining.normalized, aimForward.normalized, steepAim);
+                correction = ComputeAimCorrectionWithoutRoll(direction, refined, controller.transform.right,
+                    out pitchAxis, out purePitchAngle);
+            }
+        }
+        float maxCorrection = 80f;
+        if (currentWeapon == WeaponType.RiotGun)
+        {
+            maxCorrection = 115f;
+        }
+        correction = Quaternion.RotateTowards(Quaternion.identity, correction, maxCorrection);
         Quaternion appliedCorrection = Quaternion.Slerp(Quaternion.identity, correction, nativeCqbrAimWeight);
         float appliedPitchAngle = purePitchAngle * nativeCqbrAimWeight;
-        bool stabilizeHead = weapon == nativeW870Weapon;
-        if (stabilizeHead && driver.NativeW870ShotActive && controller.IsGrounded && !controller.IsCrouching
+        bool independentLongGun = currentWeapon is WeaponType.RiotGun or WeaponType.Stingray;
+        bool stabilizeHead = weapon == nativeW870Weapon || weapon == nativeSpringfieldWeapon || independentLongGun;
+        if (stabilizeHead && !independentLongGun && driver.NativeW870ShotActive && controller.IsGrounded && !controller.IsCrouching
             && controller.MoveInput.sqrMagnitude <= .0025f)
         {
             // LeonR4R 的 0500 重绑将枪口俯仰反向。绕横轴翻回上扬，保留水平偏转、双手与护木的相对姿态。
@@ -272,6 +838,36 @@ public partial class LeonAnimRig
             {
                 appliedCorrection = Quaternion.AngleAxis(-2f * drop * nativeCqbrAimWeight, right) * appliedCorrection;
             }
+        }
+        if (weapon == nativeSpringfieldWeapon
+            && weapon.VisualModel != null && controller.IsAiming
+            && !driver.NativeW870FireCycleActive)
+        {
+            // 瞄准回正作用于双臂共同的上身骨骼，保留持枪动画中的掌面接触。
+            Vector3 barrel = appliedCorrection * weapon.VisualModel.transform.forward;
+            Vector3 gunUp = appliedCorrection * weapon.VisualModel.transform.up;
+            float roll = Vector3.SignedAngle(Vector3.ProjectOnPlane(gunUp, barrel),
+                Vector3.ProjectOnPlane(Vector3.up, barrel), barrel);
+            appliedCorrection = Quaternion.AngleAxis(roll * nativeCqbrAimWeight, barrel) * appliedCorrection;
+        }
+        if (independentLongGun)
+        {
+            // 待机与蹲姿由基础步态决定。退出时淡出最后一次瞄准修正，放枪动画不参与反向解算。
+            if (controller.IsAiming && nativeCqbrAimWeight > 0f)
+            {
+                lastLongGunAimRotation = correction;
+            }
+            float freeWeight = 1f - Mathf.Max(anim.GetLayerWeight(LeonAnimatorDriver.LayerFullBodyAction),
+                anim.GetLayerWeight(LeonAnimatorDriver.LayerWeaponAction));
+            float sightWeight = Mathf.SmoothStep(0f, 1f, nativeCqbrAimWeight) * freeWeight;
+            Quaternion targetRotation = Quaternion.Slerp(Quaternion.identity, lastLongGunAimRotation, sightWeight);
+            longGunChestRotation = Quaternion.RotateTowards(longGunChestRotation, targetRotation, 360f * Time.deltaTime);
+            appliedCorrection = longGunChestRotation;
+        }
+        else
+        {
+            lastLongGunAimRotation = Quaternion.identity;
+            longGunChestRotation = Quaternion.identity;
         }
         Quaternion animatedHeadRotation = Quaternion.identity;
         Quaternion animatedNeckRotation = Quaternion.identity;
@@ -320,6 +916,11 @@ public partial class LeonAnimRig
             nativeW870MiddleBeforeAim = nativeW870SpineMiddle.localRotation;
             nativeW870LowerBeforeAim = nativeW870SpineLower.localRotation;
             Quaternion middlePitch = Quaternion.AngleAxis(appliedPitchAngle * 0.22f, pitchAxis);
+            if (independentLongGun)
+            {
+                // 与 W870 相同，基础步态保留腰椎，中胸只承担少量转动。
+                middlePitch = Quaternion.Slerp(Quaternion.identity, appliedCorrection, 0.22f);
+            }
             nativeW870SpineMiddle.rotation = middlePitch * animatedMiddle;
             nativeW870LowerAfterAim = nativeW870SpineLower.localRotation;
             nativeW870MiddleAfterAim = nativeW870SpineMiddle.localRotation;

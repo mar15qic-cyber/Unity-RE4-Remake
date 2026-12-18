@@ -68,14 +68,54 @@ public sealed class LeonFootAction : MonoBehaviour, IFootActionState
     }
 
     private static bool IsRecoverFootOrTurn(int state) => state == turn || state == recoverStep || state == quickStop || state == armedQuickStop;
-    public bool AllowGroundContact => enableTerrainIK && isActiveAndEnabled && leon != null &&
-        leon.isActiveAndEnabled && leon.NewPipelineValid && leon.IsGrounded && !waitingContact && !leon.IsJumping &&
-        !leon.IsHeldByTrap && action != null && !action.HasActiveFullBodyAction && !action.IsHitTransactionActive &&
-        (animatorDriver == null || !animatorDriver.IsKnifePoseExiting) && (knife == null || !knife.Active) &&
-        (elevatedLanding == null || !elevatedLanding.IsActive) && motion != null &&
-        motion.CurrentMotionToken.Source == GameArchitecture.MotionSource.NormalMovement &&
-        leon.currentState is LeonState.Idle or LeonState.Walking or LeonState.Running or LeonState.Sprinting
-            or LeonState.Aiming or LeonState.Shooting or LeonState.Reloading;
+    internal bool LightHitContact => action != null && action.IsHitTransactionActive &&
+        animatorDriver != null && animatorDriver.IsLightHitPose;
+
+    internal bool ThrowableContact => action != null && (action.HasActiveThrowable ||
+        (leon != null && leon.IsAiming && ProjectileBase.IsThrowable(leon.currentWeapon)));
+
+    private bool SupportsGroundProbe
+    {
+        get
+        {
+            if (motion == null)
+            {
+                return false;
+            }
+            var source = motion.CurrentMotionToken.Source;
+            return source == GameArchitecture.MotionSource.NormalMovement ||
+                (source == GameArchitecture.MotionSource.AttackRootMotion && motion.HitMotionActive && LightHitContact);
+        }
+    }
+
+    public bool AllowGroundContact
+    {
+        get
+        {
+            if (!enableTerrainIK || !isActiveAndEnabled || leon == null || !leon.isActiveAndEnabled ||
+                !leon.NewPipelineValid || !leon.IsGrounded || waitingContact || leon.IsJumping ||
+                leon.IsHeldByTrap || action == null || motion == null ||
+                (animatorDriver != null && animatorDriver.IsKnifePoseExiting) || (knife != null && knife.Active) ||
+                (elevatedLanding != null && elevatedLanding.IsActive))
+            {
+                return false;
+            }
+
+            var source = motion.CurrentMotionToken.Source;
+            if (LightHitContact && leon.currentState == LeonState.Staggered)
+            {
+                // 轻受击中途释放下半身，根运动交回移动时仍需维持支撑脚。
+                return SupportsGroundProbe;
+            }
+            if (action.HasActiveFullBodyAction || action.IsHitTransactionActive ||
+                source != GameArchitecture.MotionSource.NormalMovement)
+            {
+                return false;
+            }
+            return leon.currentState is LeonState.Idle or LeonState.Walking or LeonState.Running or LeonState.Sprinting
+                or LeonState.Aiming or LeonState.Shooting or LeonState.Reloading;
+        }
+    }
 
     private void FixedUpdate()
     {
@@ -86,8 +126,7 @@ public sealed class LeonFootAction : MonoBehaviour, IFootActionState
 
         // 普通接地射线长于小腿，快速下落后只在胶囊重新接触支撑面时恢复双脚。
         waitingContact = true;
-        if (leon == null || capsule == null || rigidbodyValue == null || motion == null ||
-            motion.CurrentMotionToken.Source != GameArchitecture.MotionSource.NormalMovement ||
+        if (leon == null || capsule == null || rigidbodyValue == null || !SupportsGroundProbe ||
             !leon.IsGrounded || leon.IsJumping || rigidbodyValue.linearVelocity.y < -3f)
         {
             return;

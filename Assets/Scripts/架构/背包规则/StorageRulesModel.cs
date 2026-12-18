@@ -169,7 +169,8 @@ GridItem target;
                 {
                     item = definition,
                     rotation = source.rotation,
-                    currentDurability = source.currentDurability
+                    currentDurability = source.currentDurability,
+                    attachedScopeItemId = source.attachedScopeItemId
                 };
             }
 

@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: SawStruggle
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 12aba9f32abce164082ee2832e925af5, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 4bea9b19329e9ff40919fa808a8d21e9, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: f9e9a5f442382db4da75466242d0441e, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 7cb3e6e3ed4d66941b879cd863aef3b6, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: d86ff806e66272949ad321540b1ee756, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.73
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 16
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 80
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 6
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

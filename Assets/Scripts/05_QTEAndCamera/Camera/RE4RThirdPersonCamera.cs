@@ -1,3 +1,4 @@
+using PP = UnityEngine.Rendering.PostProcessing;
 using Unity.Cinemachine;
 using UnityEngine;
 
@@ -319,6 +320,78 @@ public class RE4RThirdPersonCamera : MonoBehaviour
     private readonly CameraDropAndTraversalModule dropAndTraversalModule = new CameraDropAndTraversalModule();
     private readonly CameraCombatFeedbackModule combatFeedbackModule = new CameraCombatFeedbackModule();
     private readonly CameraBreathingModule breathingModule = new CameraBreathingModule();
+    private readonly WeaponAdsCameraModule adsCameraModule = new WeaponAdsCameraModule();
+    private WeaponBase springfieldAdsWeapon;
+    private float springfieldBoltFraming;
+    private int springfieldRenderFrame = -1;
+
+    private bool UsesSpringfieldSight => controller != null && controller.currentWeapon == WeaponType.SpringfieldM1903;
+
+    internal bool IsSpringfieldSightView => springfieldAdsWeapon != null && adsCameraModule.AdsWeight > 0.01f
+        && !isLocked && !inputSuppressed && !externalVillageCameraSampling;
+
+    internal bool IsSpringfieldIronSight => UsesSpringfieldSight && IsSpringfieldSightView
+        && adsCameraModule.ActiveAimStyle == WeaponAimStyle.IronSightAds;
+
+    public float AdsWeight
+    {
+        get
+        {
+            return adsCameraModule.AdsWeight;
+        }
+    }
+
+    internal bool HasScopeHousing => springfieldAdsWeapon != null && springfieldAdsWeapon.HasScopeHousing;
+    internal int ScopeMagnification => adsCameraModule.Magnification;
+    internal float ScopeGlassBlur => adsCameraModule.GlassBlur;
+
+    internal bool TryToggleScopeZoom()
+    {
+        if (!IsSpringfieldSightView || controller == null || !controller.IsAiming
+            || controller.currentState is not (LeonState.Aiming or LeonState.Shooting) || !controller.TryGetComponent(out LeonWeaponHandler holder) || holder.IsSwitching)
+        {
+            return false;
+        }
+        return adsCameraModule.TryToggleMagnification();
+    }
+
+    public float ScopeOverlayWeight
+    {
+        get
+        {
+            return adsCameraModule.ScopeOverlayWeight;
+        }
+    }
+
+    public bool IsScopeRttActive
+    {
+        get
+        {
+            return adsCameraModule.IsScopeRttActive;
+        }
+    }
+
+    public void UpdateWeaponAdsState(
+        bool isAiming,
+        WeaponAimStyle aimStyle,
+        float ironSightFov,
+        float scopeFov,
+        bool usesScopeRtt,
+        float deltaTime)
+    {
+        adsCameraModule.TickAds(isAiming, aimStyle, curFOV, ironSightFov, scopeFov, usesScopeRtt, 10f, deltaTime);
+    }
+
+    public void ResetWeaponAdsState()
+    {
+        if (springfieldAdsWeapon != null)
+        {
+            springfieldAdsWeapon.SetSpringfieldScopedView(false);
+        }
+        adsCameraModule.Reset(normalFOV);
+        springfieldAdsWeapon = null;
+        springfieldBoltFraming = 0f;
+    }
     private readonly CameraShoulderOrbitModule shoulderOrbitModule = new CameraShoulderOrbitModule();
 
     // ========================================================================
@@ -327,6 +400,92 @@ public class RE4RThirdPersonCamera : MonoBehaviour
     private LeonController controller;
     private Animator anim;
     private Camera cam;
+    private const float FlashDuration = .9f;
+    private double flashExposureUntil;
+    private float flashStrength;
+    private PP.PostProcessVolume flashBloom;
+
+    private void PresentThrowableFlash(Vector3 center, float range, LayerMask terrain, AudioEventData listenerAudio)
+    {
+        var player = LeonController.Instance;
+        if (cam == null || player == null || range <= 0f)
+        {
+            return;
+        }
+        float distance = Vector3.Distance(player.transform.position, center);
+        Vector3 toward = center - cam.transform.position;
+        float facing = Vector3.Dot(cam.transform.forward,toward.normalized);
+        if (distance >= range * 1.65f || !ThrowableCombatModule.HasExposure(cam.transform.position,center,terrain))
+        {
+            return;
+        }
+        // 保留原有听觉范围，只扩展画面泛白的过渡区。
+        if (distance <= range && facing >= .5f && listenerAudio != null && AudioManager.HasInstance)
+        {
+            AudioManager.Instance.Play(listenerAudio);
+        }
+        float falloff = 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.16f,1.65f,distance / range));
+        float view = Mathf.SmoothStep(.13f,1f,Mathf.InverseLerp(-.45f,.91f,facing));
+        float strength = falloff * view;
+        if (strength < CurrentFlash() || strength < .005f)
+        {
+            return;
+        }
+        flashStrength = strength;
+        flashExposureUntil = Time.timeAsDouble + FlashDuration;
+        if (flashBloom == null && cam.TryGetComponent<PP.PostProcessLayer>(out var layer) && layer.enabled)
+        {
+            for (int index = 0; index < 32; index++)
+            {
+                if ((layer.volumeLayer.value & (1 << index)) == 0)
+                {
+                    continue;
+                }
+                var bloom = ScriptableObject.CreateInstance<PP.Bloom>();
+                bloom.enabled.Override(true);
+                bloom.intensity.Override(6f);
+                bloom.threshold.Override(.48f);
+                flashBloom = PP.PostProcessManager.instance.QuickVolume(index,110f,bloom);
+                break;
+            }
+        }
+        UpdateFlashBloom();
+    }
+
+    private float CurrentFlash()
+    {
+        float remaining = Mathf.Clamp01((float)(flashExposureUntil-Time.timeAsDouble) / FlashDuration);
+        float age = (1f - remaining) * FlashDuration;
+        float pulse = 1f - Mathf.SmoothStep(0f,1f,Mathf.InverseLerp(.034f,.19f,age));
+        return flashStrength * (.7f * pulse + .3f * remaining * remaining);
+    }
+
+    private void UpdateFlashBloom()
+    {
+        if (flashBloom != null)
+        {
+            flashBloom.weight = CurrentFlash();
+            if (flashExposureUntil <= Time.timeAsDouble)
+            {
+                PP.RuntimeUtilities.DestroyVolume(flashBloom,true,true);
+                flashBloom = null;
+            }
+        }
+    }
+
+    private void OnGUI()
+    {
+        if (Event.current.type != EventType.Repaint || flashExposureUntil <= Time.timeAsDouble)
+        {
+            return;
+        }
+        Color previous = GUI.color;
+        GUI.color = new Color(.94f,.97f,1f,CurrentFlash() * .94f);
+        GUI.DrawTexture(new Rect(0f,0f,Screen.width,Screen.height),Texture2D.whiteTexture);
+        GUI.color = previous;
+    }
+
+    private CinemachineBrain gameplayBrain;
     private CinemachineCamera vcam;
     private CinemachineThirdPersonFollow tpf;
     private CinemachinePanTilt panTilt;
@@ -496,6 +655,10 @@ public class RE4RThirdPersonCamera : MonoBehaviour
 
         target = cameraAnchor;
         cam = mainCamera;
+        if (cam != null)
+        {
+            cam.depthTextureMode |= DepthTextureMode.Depth;
+        }
         vcam = gameplayCamera;
         tpf = thirdPersonFollow;
         panTilt = cameraPanTilt;
@@ -536,6 +699,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         inputSuppressed = value;
         if (value)
         {
+            ResetWeaponAdsState();
             if (controller != null)
             {
                 controller.ResetFreeView();
@@ -934,6 +1098,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         pivotVel = Vector3.zero;
         unlockBoost = 0f;
         breathingModule.ResetIdleForHandoff();
+        adsCameraModule.Reset(normalFOV);
         combatFeedbackModule.ResetForHandoff();
         lastTargetYaw = GetCharacterYaw();
         turnLagTimer = 0f;
@@ -1131,6 +1296,24 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         enemyCheckFrameInterval = Mathf.Max(1, enemyCheckFrameInterval);
     }
 
+    void OnEnable()
+    {
+        CinemachineCore.CameraUpdatedEvent.AddListener(AlignSpringfieldAfterCameraUpdate);
+        Camera.onPreCull += ApplySpringfieldSightView;
+        CombatEventDispatcher.OnThrowableFlash += PresentThrowableFlash;
+    }
+
+    void OnDisable()
+    {
+        CinemachineCore.CameraUpdatedEvent.RemoveListener(AlignSpringfieldAfterCameraUpdate);
+        Camera.onPreCull -= ApplySpringfieldSightView;
+        CombatEventDispatcher.OnThrowableFlash -= PresentThrowableFlash;
+        flashExposureUntil = 0;
+        flashStrength = 0f;
+        UpdateFlashBloom();
+        ResetWeaponAdsState();
+    }
+
     void Start()
     {
         ReloadInvertY();
@@ -1173,7 +1356,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
 
         vcam.Follow = followPivot;
         vcam.LookAt = null;
-        if (cam.TryGetComponent(out CinemachineBrain gameplayBrain))
+        if (cam.TryGetComponent(out gameplayBrain))
         {
             // 跟随轴在 LateUpdate 写入，镜头也在同一渲染帧读取。
             gameplayBrain.UpdateMethod = CinemachineBrain.UpdateMethods.LateUpdate;
@@ -1202,6 +1385,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
 
     void LateUpdate()
     {
+        UpdateFlashBloom();
         if (controller == null && target == null)
         {
             return;
@@ -1245,6 +1429,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         // 剧情锁定最高优先级
         if (isLocked)
         {
+            ResetWeaponAdsState();
             ApplyLockedCamera(dt);
             return;
         }
@@ -1267,7 +1452,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         gateFollowActive = openingGate;
 
         float aimTarget = 0f;
-        if (IsAiming && !traversing && controller != null && controller.currentWeapon != WeaponType.Knife)
+        if (IsAiming && !UsesSpringfieldSight && !traversing && controller != null && controller.currentWeapon != WeaponType.Knife)
         {
             aimTarget = 1f;
         }
@@ -1286,6 +1471,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
 
         if (externalVillageCameraSampling)
         {
+            ResetWeaponAdsState();
             return;
         }
 
@@ -1318,7 +1504,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
             dropRecoveryDuration,
             LogRecoveredFiniteWarning);
 
-        bool tracksExploreZoom = !IsAiming
+        bool tracksExploreZoom = !IsAiming || UsesSpringfieldSight
             || (shoulderOrbitModule.UsesPistolShoulder(controller, activeProfile) && !shoulderOrbitModule.NativePoseActive);
         combatFeedbackModule.UpdateEnemyProximity(
             dt,
@@ -1451,6 +1637,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         pivotVel = Vector3.zero;
         unlockBoost = 0f;
         breathingModule.ResetIdleForHandoff();
+        adsCameraModule.Reset(normalFOV);
         combatFeedbackModule.ResetForHandoff();
         lastTargetYaw = GetCharacterYaw();
         turnLagTimer = 0f;
@@ -1562,6 +1749,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         pivotVel = Vector3.zero;
         unlockBoost = 0f;
         breathingModule.Reset();
+        adsCameraModule.Reset(normalFOV);
         recoilAndShakeModule.Reset(weaponRecoilReturnTime);
         pitchHeightOffset = 0f;
         pitchHeightVelocity = 0f;
@@ -1681,7 +1869,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
     {
         bool isAiming = IsAiming;
         float normalDamping;
-        if (isAiming)
+        if (isAiming && !UsesSpringfieldSight)
         {
             normalDamping = aimPositionDamping;
         }
@@ -1938,7 +2126,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
             controller,
             target,
             cam,
-            IsAiming,
+            IsAiming && !UsesSpringfieldSight,
             IsSprinting,
             paramBlendSpeed,
             in currentParams,
@@ -1963,7 +2151,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
     {
         bool isAiming = IsAiming;
         bool isSprinting = IsSprinting && !isAiming;
-        if (isAiming)
+        if (isAiming && !UsesSpringfieldSight)
         {
             return 1;
         }
@@ -2066,7 +2254,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         {
             crouchVerticalOffset = Mathf.Lerp(crouchExploreVerticalOffset, crouchAimVerticalOffset, shoulderOrbitModule.PistolFramingWeight);
         }
-        else if (IsAiming)
+        else if (IsAiming && !UsesSpringfieldSight)
         {
             crouchVerticalOffset = crouchAimVerticalOffset;
         }
@@ -2106,7 +2294,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         {
             aimWeight = shoulderOrbitModule.PistolFramingWeight;
         }
-        else if (IsAiming)
+        else if (IsAiming && !UsesSpringfieldSight)
         {
             aimWeight = 1f;
         }
@@ -2192,8 +2380,28 @@ public class RE4RThirdPersonCamera : MonoBehaviour
         return Mathf.Sign(desiredOffset) * Mathf.Min(distance, safeDistance);
     }
 
+    private float ScopeEyeRelief()
+    {
+        float halfFov = Mathf.Max(1f, adsCameraModule.CurrentFov) * 0.5f * Mathf.Deg2Rad;
+        return 0.116f * Mathf.Tan(10f * Mathf.Deg2Rad) / Mathf.Tan(halfFov);
+    }
+
     private void ApplyFOV(float dt)
     {
+        TickCurrentWeaponAds(dt);
+        // 后处理在剔除回调前就会缓存投影，变倍和近裁面必须先提交到主镜头。
+        vcam.Lens.NearClipPlane = Mathf.Clamp(gameplayNearClipPlane, 0.001f, 0.1f);
+        if (springfieldAdsWeapon != null && adsCameraModule.ActiveAimStyle == WeaponAimStyle.ScopeAds
+            && adsCameraModule.AdsWeight > 0.0001f)
+        {
+            vcam.Lens.FieldOfView = adsCameraModule.CurrentFov + recoilAndShakeModule.FovOffset;
+            if (HasScopeHousing && adsCameraModule.ScopeOverlayWeight >= 0.72f)
+            {
+                vcam.Lens.NearClipPlane = Mathf.Max(0.01f, ScopeEyeRelief() - 0.045f);
+            }
+            return;
+        }
+
         if (shoulderOrbitModule.UsesPistolShoulder(controller, activeProfile) && !shoulderOrbitModule.NativePoseActive)
         {
             vcam.Lens.FieldOfView = Mathf.Lerp(curFOV, aimFOV, shoulderOrbitModule.PistolFramingWeight)
@@ -2201,10 +2409,250 @@ public class RE4RThirdPersonCamera : MonoBehaviour
             return;
         }
 
+        if (adsCameraModule.AdsWeight > 0.0001f)
+        {
+            if (springfieldAdsWeapon == null)
+            {
+                vcam.Lens.FieldOfView = adsCameraModule.CurrentFov + recoilAndShakeModule.FovOffset;
+                return;
+            }
+        }
+
         vcam.Lens.FieldOfView = Mathf.Lerp(
             vcam.Lens.FieldOfView,
             curFOV + recoilAndShakeModule.FovOffset,
             1f - Mathf.Exp(-dt * paramBlendSpeed));
+    }
+
+    private void TickCurrentWeaponAds(float dt)
+    {
+        if (controller == null)
+        {
+            ResetWeaponAdsState();
+            return;
+        }
+
+        LeonWeaponHandler weaponHandler = controller.GetComponent<LeonWeaponHandler>();
+        if (weaponHandler == null)
+        {
+            ResetWeaponAdsState();
+            return;
+        }
+
+        WeaponBase currentWeapon = weaponHandler.GetCurrentWeapon();
+        if (currentWeapon == null || currentWeapon.data == null || currentWeapon.data.defaultAimStyle == WeaponAimStyle.OverShoulder)
+        {
+            ResetWeaponAdsState();
+            return;
+        }
+
+        WeaponData data = currentWeapon.data;
+        WeaponAimStyle effectiveStyle = weaponHandler.ResolveEffectiveAimStyle(data);
+        bool supportsSightAds = data.weaponType == WeaponType.SpringfieldM1903 || data.weaponType == WeaponType.Rifle || data.weaponType == WeaponType.Stingray;
+        if (supportsSightAds)
+        {
+            if (springfieldAdsWeapon != null && springfieldAdsWeapon != currentWeapon)
+            {
+                springfieldAdsWeapon.SetSpringfieldScopedView(false);
+                springfieldBoltFraming = 0f;
+            }
+
+            springfieldAdsWeapon = currentWeapon;
+            currentWeapon.SetSpringfieldScopeMounted(effectiveStyle == WeaponAimStyle.ScopeAds);
+        }
+        else
+        {
+            if (springfieldAdsWeapon != null)
+            {
+                ResetWeaponAdsState();
+            }
+        }
+
+        bool blocked = inputSuppressed || weaponHandler.IsSwitching || controller.currentState == LeonState.Dead
+            || controller.currentState == LeonState.Reloading || controller.currentState == LeonState.QTE
+            || controller.currentState == LeonState.Traversing || controller.currentState == LeonState.Staggered;
+        bool aim = controller.IsAiming && !blocked;
+        if (springfieldAdsWeapon != null)
+        {
+            bool cycling = data.isBoltAction && !blocked && controller.AnimDriver != null && controller.AnimDriver.NativeW870FireCycleActive;
+            float boltTarget = 0f;
+            float blendSpeed = 3.4f;
+            if (cycling && aim)
+            {
+                boltTarget = 1f;
+                blendSpeed = 8f;
+            }
+            else if (!aim)
+            {
+                blendSpeed = 5.5f;
+            }
+
+            springfieldBoltFraming = Mathf.MoveTowards(springfieldBoltFraming, boltTarget, blendSpeed * dt);
+            aim = aim && !cycling && currentWeapon.TryGetAdsPose(effectiveStyle, out _, out _);
+            float readiness = 1f;
+            if (UsesSpringfieldSight && effectiveStyle == WeaponAimStyle.IronSightAds && controller.AnimDriver != null)
+            {
+                // 抬手过程中先保留越肩视野，避免镜头赶在姿态修正之前进入机瞄。
+                readiness = Mathf.SmoothStep(0f, 1f, controller.AnimDriver.NativeW870AimCorrectionWeight);
+            }
+            adsCameraModule.TickAds(aim, effectiveStyle, curFOV, data.ironSightAdsFov, data.scopeAdsFov,
+                false, blendSpeed, dt, readiness);
+            return;
+        }
+
+        UpdateWeaponAdsState(
+            aim,
+            effectiveStyle,
+            data.ironSightAdsFov,
+            data.scopeAdsFov,
+            false,
+            dt);
+    }
+
+    /// <summary>当前是否处于春田步枪开火后的拉栓回退取景阶段。</summary>
+    public bool IsSpringfieldBoltCycling
+    {
+        get
+        {
+            return springfieldBoltFraming > 0.01f;
+        }
+    }
+
+    // 在蒙皮更新前完成上身和左臂求解。剔除回调只读取最终姿态，避免手套落后一帧。
+    private void AlignSpringfieldAfterCameraUpdate(CinemachineBrain brain)
+    {
+        if (brain == gameplayBrain && cam != null && brain.OutputCamera == cam && controller != null
+            && controller.AnimRig != null && !isLocked && !inputSuppressed && !externalVillageCameraSampling
+            && !brain.IsBlending && ReferenceEquals(brain.ActiveVirtualCamera, vcam))
+        {
+            controller.AnimRig.AlignShoulderFirearmForRender(cam.transform.rotation);
+        }
+        if (brain != gameplayBrain || cam == null || brain.OutputCamera != cam
+            || !UsesSpringfieldSight || controller.AnimRig == null || springfieldAdsWeapon == null
+            || isLocked || inputSuppressed || externalVillageCameraSampling || brain.IsBlending
+            || !ReferenceEquals(brain.ActiveVirtualCamera, vcam))
+        {
+            return;
+        }
+        if (IsSpringfieldIronSight && !IsSpringfieldBoltCycling)
+        {
+            float weight = Mathf.SmoothStep(0f, 1f, adsCameraModule.AdsWeight);
+            controller.AnimRig.AlignIronSightForRender(cam.transform.rotation, weight);
+        }
+        if (IsSpringfieldSightView || IsSpringfieldBoltCycling)
+        {
+            controller.AnimRig.RefreshSpringfieldSupportForRender();
+        }
+    }
+
+    private void ApplySpringfieldSightView(Camera outputCamera)
+    {
+        // 足部贴地等表现会在 Cinemachine 更新后继续移动骨架，渲染前按最终枪身取景。
+        if (springfieldAdsWeapon == null || outputCamera != cam || gameplayBrain == null
+            || springfieldRenderFrame == Time.frameCount)
+        {
+            return;
+        }
+        springfieldRenderFrame = Time.frameCount;
+
+        bool canApply = !isLocked && !inputSuppressed && !externalVillageCameraSampling
+            && !gameplayBrain.IsBlending && ReferenceEquals(gameplayBrain.ActiveVirtualCamera, vcam);
+        if (!canApply)
+        {
+            springfieldAdsWeapon.SetSpringfieldScopedView(false);
+            return;
+        }
+
+        Transform output = cam.transform;
+        Vector3 shoulder = output.position;
+        float boltWeight = Mathf.SmoothStep(0f, 1f, springfieldBoltFraming);
+        if (boltWeight > 0f)
+        {
+            // 以角色根节点和相机轴固定近肩构图，手肘与手部动画不参与机位计算。
+            float height = Mathf.Lerp(1.58f, 1.26f, crouchCameraWeight);
+            Vector3 pivot = controller.transform.position + Vector3.up * height;
+            Vector3 boltPosition = pivot + output.right * 0.34f - output.forward * 0.56f;
+            shoulder = Vector3.Lerp(shoulder, boltPosition, boltWeight);
+        }
+        float weight = Mathf.SmoothStep(0f, 1f, adsCameraModule.AdsWeight);
+        Vector3 position = shoulder;
+        Quaternion rotation = output.rotation;
+        bool usingSights = false;
+        Vector3 lookTarget = default;
+        if (IsSpringfieldSightView && springfieldAdsWeapon.TryGetAdsPose(adsCameraModule.ActiveAimStyle, out Pose sight, out lookTarget))
+        {
+            usingSights = true;
+            Vector3 destination = sight.position;
+            if (IsSpringfieldIronSight)
+            {
+                destination += sight.rotation * new Vector3(0f, 0.0017f, 0.115f);
+            }
+            if (adsCameraModule.ActiveAimStyle == WeaponAimStyle.ScopeAds)
+            {
+                // 光学镜 ADS 全程采用镜头主导朝向：沿当前相机瞄准方向推近目镜，避免抬枪过程中枪管朝向把镜头猛甩向左。
+                float lensEntry = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.75f, 1f, weight));
+                Vector3 aimForward = output.rotation * Vector3.forward;
+                destination = sight.position - aimForward * (0.28f * (1f - lensEntry));
+                if (HasScopeHousing)
+                {
+                    // 根据视场角反推眼距，前镜圈在变倍时保持相同的画面占比。
+                    float eyeRelief = ScopeEyeRelief();
+                    Transform gun = springfieldAdsWeapon.transform;
+                    Vector3 eye = gun.TransformPoint(0f, 0.17476f, 0.131f - eyeRelief);
+                    destination = Vector3.Lerp(destination, eye, lensEntry);
+                    if (adsCameraModule.ScopeOverlayWeight >= 0.72f)
+                    {
+                        cam.nearClipPlane = Mathf.Max(0.01f, eyeRelief - 0.045f);
+                    }
+                }
+            }
+
+            position = Vector3.Lerp(shoulder, destination, weight);
+        }
+
+        Vector3 travel = position - output.position;
+        float distance = travel.magnitude;
+        int effectiveMask = collisionMask;
+        int playerLayer = LayerMask.NameToLayer("player");
+        if (playerLayer >= 0)
+        {
+            effectiveMask &= ~(1 << playerLayer);
+        }
+        if (distance > 0.001f && Physics.SphereCast(output.position, 0.025f, travel / distance,
+            out RaycastHit obstruction, distance, effectiveMask, QueryTriggerInteraction.Ignore)
+            && !obstruction.collider.transform.IsChildOf(controller.transform))
+        {
+            position = output.position + travel.normalized * Mathf.Max(0f, obstruction.distance - 0.025f);
+        }
+
+        // 春田机瞄由上身对齐镜头，避免把呼吸动画的枪身偏转再次反馈给镜头。
+        if (usingSights && !IsSpringfieldIronSight)
+        {
+            if (adsCameraModule.ActiveAimStyle == WeaponAimStyle.ScopeAds)
+            {
+                rotation = output.rotation;
+            }
+            else
+            {
+                Vector3 direction = lookTarget - position;
+                if (direction.sqrMagnitude > 0.0001f && Vector3.Angle(output.forward, direction) < 18f)
+                {
+                    rotation = Quaternion.Slerp(rotation, Quaternion.LookRotation(direction, Vector3.up), weight);
+                }
+            }
+        }
+
+        springfieldAdsWeapon.SetSpringfieldScopedView(usingSights && adsCameraModule.ScopeOverlayWeight >= 0.72f);
+        output.SetPositionAndRotation(position, rotation);
+        if (usingSights)
+        {
+            float boltFovOffset = (aimFOV - curFOV) * boltWeight * (1f - adsCameraModule.AdsWeight);
+            cam.fieldOfView = Mathf.Clamp(adsCameraModule.CurrentFov + boltFovOffset + recoilAndShakeModule.FovOffset, 5f, 150f);
+        }
+        else if (boltWeight > 0f)
+        {
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, aimFOV + recoilAndShakeModule.FovOffset, boltWeight);
+        }
     }
 
     private void ApplyLockedCamera(float dt)
@@ -2238,7 +2686,7 @@ public class RE4RThirdPersonCamera : MonoBehaviour
     {
         get
         {
-            if (shoulderOrbitModule.UsesPistolShoulder(controller, activeProfile))
+            if (UsesSpringfieldSight || shoulderOrbitModule.UsesPistolShoulder(controller, activeProfile))
             {
                 return controller.IsAiming;
             }

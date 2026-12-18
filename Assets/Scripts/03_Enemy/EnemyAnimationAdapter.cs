@@ -226,6 +226,7 @@ public sealed partial class EnemyAnimationAdapter : MonoBehaviour
 
         if (CurrentState == VillagerState.Staggered || CurrentState == VillagerState.Dead)
         {
+            ClearNativeTurnState(false);
             requestedStandingMoveParameter = 0f;
             lastStandingCommandedSpeed = 0f;
             hadStandingMoveIntent = false;
@@ -241,6 +242,7 @@ public sealed partial class EnemyAnimationAdapter : MonoBehaviour
 
         if (CurrentState == VillagerState.Crawl)
         {
+            ClearNativeTurnState(false);
             requestedStandingMoveParameter = 0f;
             lastStandingCommandedSpeed = 0f;
             hadStandingMoveIntent = false;
@@ -495,14 +497,95 @@ public sealed partial class EnemyAnimationAdapter : MonoBehaviour
         }
     }
 
-    internal void PlayVoice(ZombieVoiceType voiceType)
+    private string reactionBank;
+    private int voiceRental;
+
+    internal void BeginVoiceRental()
     {
-        if (voiceProfile == null)
+        reactionBank = null;
+        voiceRental++;
+    }
+
+    private string ResolveReactionBank()
+    {
+        if (host.IsPhaseFourPlagaActive)
+        {
+            if (host.HasActiveJaws)
+            {
+                return "Che3";
+            }
+            return null;
+        }
+        if (host.missionEnemyType == MissionEnemyType.Sawman)
+        {
+            return "Saw";
+        }
+        if (string.IsNullOrEmpty(reactionBank) && voiceProfile != null)
+        {
+            string[] banks = voiceProfile.reactionBanks;
+            if (banks != null && banks.Length > 0)
+            {
+                uint identity = unchecked((uint)host.GetInstanceID() * 2654435761u);
+                uint choice = (identity >> 12) + unchecked((uint)voiceRental);
+                reactionBank = banks[choice % (uint)banks.Length];
+            }
+        }
+        return reactionBank;
+    }
+
+    internal void PlayDamageVoice(HitboxType part, string intensity)
+    {
+        ZombieVoiceType fallback = ZombieVoiceType.Hurt;
+        if (part == HitboxType.Head)
+        {
+            fallback = ZombieVoiceType.Headshot;
+        }
+        else if (part == HitboxType.LeftArm || part == HitboxType.RightArm ||
+                 part == HitboxType.LeftLeg || part == HitboxType.RightLeg)
+        {
+            fallback = ZombieVoiceType.LimbHit;
+        }
+        if (host.IsPhaseFourPlagaActive && intensity == "Light")
         {
             return;
         }
+        PlaySelectedVoice(fallback, intensity);
+    }
 
-        AudioEventData eventData = voiceProfile.GetEvent(voiceType);
+    internal void PlayVoice(ZombieVoiceType voiceType)
+    {
+        string suffix = null;
+        if (voiceType == ZombieVoiceType.Death)
+        {
+            suffix = "Death";
+        }
+        else if (voiceType == ZombieVoiceType.Attack)
+        {
+            suffix = "Attack";
+        }
+        else if (voiceType == ZombieVoiceType.Detection)
+        {
+            suffix = "Detection";
+        }
+        PlaySelectedVoice(voiceType, suffix);
+    }
+
+    private void PlaySelectedVoice(ZombieVoiceType voiceType, string suffix)
+    {
+        if (host == null || !AudioManager.HasInstance)
+        {
+            return;
+        }
+        string bank = ResolveReactionBank();
+        AudioEventData eventData = null;
+        if (!string.IsNullOrEmpty(bank) && !string.IsNullOrEmpty(suffix))
+        {
+            eventData = AudioManager.Instance.FindContactEvent(bank + suffix);
+        }
+        if (eventData == null && voiceProfile != null && !host.IsPhaseFourPlagaActive)
+        {
+            eventData = voiceProfile.GetEvent(voiceType);
+        }
         if (eventData == null)
         {
             return;
@@ -513,6 +596,11 @@ public sealed partial class EnemyAnimationAdapter : MonoBehaviour
         bypassVoiceCooldownNextCall = false;
         bool voicePlaying = currentVoiceHandle.IsValid && Time.time < currentVoiceEndTime;
         bool overridesPriority = voicePlaying && eventData.voicePriority > currentVoicePriority;
+        bool pain = voiceType == ZombieVoiceType.Headshot || voiceType == ZombieVoiceType.LimbHit || voiceType == ZombieVoiceType.Hurt;
+        if (pain && voicePlaying && !overridesPriority && !bypassCooldownOnce)
+        {
+            return;
+        }
         if (!isCritical && !bypassCooldownOnce && !overridesPriority)
         {
             if (Time.time - lastVoiceTime < voiceMinInterval || (voicePlaying && eventData.voicePriority < currentVoicePriority))
@@ -781,6 +869,7 @@ public sealed partial class EnemyAnimationAdapter : MonoBehaviour
     /// <summary>供对象池回收时清理语音、步态及原生播控残留状态。</summary>
     internal void ResetForPool()
     {
+        reactionBank = null;
         lastVoiceTime = float.NegativeInfinity;
         bypassVoiceCooldownNextCall = false;
         currentVoiceHandle = default;
@@ -788,6 +877,7 @@ public sealed partial class EnemyAnimationAdapter : MonoBehaviour
         hitWalkStartUntil = float.NegativeInfinity;
         nativeGaitPace = 0;
         nativeGaitEdge = null;
+        ClearNativeTurnState(false);
         bellHeadPitch = 0f;
         bellHeadAppliedLastFrame = false;
         ResetMovementPresentationCache();
@@ -795,6 +885,7 @@ public sealed partial class EnemyAnimationAdapter : MonoBehaviour
         StopNativeCombat();
         ClearRevivedGait();
         ClearMeleeReboundArm();
+        ResetPhaseFourDedicatedLayers();
     }
 
     /// <summary>供对象池二次出池后重绑动画状态机并重置初始参数。</summary>

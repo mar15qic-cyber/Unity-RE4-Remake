@@ -68,7 +68,18 @@ public sealed class FootstepSurface : MonoBehaviour
             return authored.ResolveSubmesh(ground);
         }
 
-        return ResolveMaterialOrName(collider);
+        SurfaceType detected = ResolveMaterialOrName(collider);
+        if (detected == SurfaceType.Default && ground.point.y > 2f)
+        {
+            foreach (var volume in EnemyNavigationElevatedWalkableVolume.ActiveVolumes)
+            {
+                if (volume != null && volume.bakeWoodPlankFineSeams && volume.ContainsNavigationPoint(ground.point))
+                {
+                    return SurfaceType.Wood;
+                }
+            }
+        }
+        return detected;
     }
 
     internal static SurfaceType ResolveCollider(Collider collider)
@@ -82,6 +93,25 @@ public sealed class FootstepSurface : MonoBehaviour
 
     private static SurfaceType ResolveMaterialOrName(Collider collider)
     {
+        // 钟楼梯口与可坍塌楼板分属两个原场景组，只识别该层的薄板和横梁。
+        Transform parent = collider.transform.parent;
+        if (parent != null && parent.parent != null && parent.name == "Before")
+        {
+            string group = parent.parent.name;
+            if (group.StartsWith("gm82_534_00_0_", StringComparison.Ordinal) ||
+                group.StartsWith("gm82_613_00_0_", StringComparison.Ordinal))
+            {
+                Bounds bounds = collider.bounds;
+                if (bounds.center.y >= 5.2f && bounds.center.y <= 5.8f && bounds.extents.y <= 0.3f)
+                {
+                    return SurfaceType.Wood;
+                }
+            }
+        }
+        if (collider.name.Contains("波纹板"))
+        {
+            return SurfaceType.Metal;
+        }
         if (collider.sharedMaterial != null)
         {
             SurfaceType materialType = ResolveName(collider.sharedMaterial.name);

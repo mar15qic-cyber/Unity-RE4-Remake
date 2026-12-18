@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: LandHeavyConcrete
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 2ab98f4b0555b9443824a76bdeda4636, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: feef7daeaea622948a4c3f6f22c93f8f, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 4420f55d24b6af64fbfedfe5c603cfff, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: ebf1958675ab40f43be4bdb6086b68ed, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 57b08ce28bf399c4eb575f1f02dabdae, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: f55d189009627514db3199e93b88f715, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.65
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

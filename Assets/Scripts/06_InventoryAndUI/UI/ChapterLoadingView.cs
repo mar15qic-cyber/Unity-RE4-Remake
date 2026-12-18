@@ -32,8 +32,33 @@ internal sealed class ChapterLoadingView : MonoBehaviour
         ("小刀弹反", "看到弹反提示时按下防守键。越接近攻击命中的时刻，越容易触发完美弹反。留意小刀的耐久。")
     };
 
-    private readonly Text[] pageIndicators = new Text[Pages.Length];
+    private static readonly (string Heading, string Body)[] MercenaryPages =
+    {
+        ("村庄", "敌人会从四面八方涌入村庄中央的广场。建议在战斗过程中，多拾取村巷及房屋中的道具进行补给。"),
+        ("时间球", "获取时间球将会延长剩余时限。"),
+        ("里昂", "能力全面且均衡的战士。在狂攻状态下，包括攻击力与速度在内的能力会大幅增强。"),
+        ("连杀", "在一定时间内连续击杀敌人会形成连杀。连杀会额外获得奖励分数。\n\n连杀数越高，获得的奖励分数就越多。")
+    };
+
+    private static (string Heading, string Body)[] CurrentPages
+    {
+        get
+        {
+            if (GameArchitecture.GameModeLaunchContext.IsMercenariesMode)
+            {
+                return MercenaryPages;
+            }
+
+            return Pages;
+        }
+    }
+
+    private Text[] pageIndicators;
     private GameObject contentRoot;
+    private RawImage backdropImage;
+    private AspectRatioFitter backdropFitter;
+    private Texture2D defaultBackdropTexture;
+    private Texture2D timeOrbBackdropTexture;
     private Text heading;
     private Text body;
     private Text previousPage;
@@ -121,25 +146,37 @@ internal sealed class ChapterLoadingView : MonoBehaviour
         Stretch(contentRect);
         contentRoot = contentRect.gameObject;
 
-        CreateBackdrop(contentRect, "村庄广场", photograph);
+        RectTransform backdropRect = CreateBackdrop(contentRect, "村庄广场", photograph);
+        backdropImage = backdropRect.GetComponentInChildren<RawImage>();
+        if (backdropImage != null)
+        {
+            backdropFitter = backdropImage.GetComponent<AspectRatioFitter>();
+        }
+        defaultBackdropTexture = photograph;
+        if (GameArchitecture.GameModeLaunchContext.IsMercenariesMode)
+        {
+            timeOrbBackdropTexture = Resources.Load<Texture2D>("MercenariesUI/mc_ui0600_img_21_0020_im");
+        }
         shadeTexture = AddBackdropShade(contentRect, .99f, .64f, .24f);
         if (font == null)
         {
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         }
 
+        (string Heading, string Body)[] activePages = CurrentPages;
+        pageIndicators = new Text[activePages.Length];
         heading = CreateText("章节标题", contentRect, font, "", 26, ChapterAnchor,
             Vector2.zero, new Vector2(430f, 36f), TextAnchor.UpperLeft);
         body = CreateText("章节简介", contentRect, font, "", 23, ChapterAnchor,
             new Vector2(0f, -55f), new Vector2(400f, 208f), TextAnchor.UpperLeft);
         body.lineSpacing = 1.2f;
         previousPage = CreatePageButton(contentRect, "上一页", "‹", font, 4f, () => ChangePage(-1));
-        nextPage = CreatePageButton(contentRect, "下一页", "›", font, 232f, () => ChangePage(1));
         for (int i = 0; i < pageIndicators.Length; i++)
         {
             int index = i;
             pageIndicators[i] = CreatePageButton(contentRect, "选择章节提示", "•", font, 38f + i * 40f, () => ShowPage(index));
         }
+        nextPage = CreatePageButton(contentRect, "下一页", "›", font, 38f + pageIndicators.Length * 40f, () => ChangePage(1));
 
         ShowPage(0);
         progressLine = CreateImage("加载进度线", contentRect, new Color(1f, 1f, 1f, .24f),
@@ -232,8 +269,28 @@ internal sealed class ChapterLoadingView : MonoBehaviour
     private void ShowPage(int index)
     {
         pageIndex = index;
-        heading.text = Pages[index].Heading;
-        body.text = Pages[index].Body;
+        (string Heading, string Body)[] activePages = CurrentPages;
+        heading.text = activePages[index].Heading;
+        body.text = activePages[index].Body;
+
+        if (GameArchitecture.GameModeLaunchContext.IsMercenariesMode && backdropImage != null)
+        {
+            Texture2D targetBackdrop = defaultBackdropTexture;
+            if (index == 1 && timeOrbBackdropTexture != null)
+            {
+                targetBackdrop = timeOrbBackdropTexture;
+            }
+
+            if (targetBackdrop != null && backdropImage.texture != targetBackdrop)
+            {
+                backdropImage.texture = targetBackdrop;
+                if (backdropFitter != null && targetBackdrop.height > 0)
+                {
+                    backdropFitter.aspectRatio = (float)targetBackdrop.width / targetBackdrop.height;
+                }
+            }
+        }
+
         for (int i = 0; i < pageIndicators.Length; i++)
         {
             float opacity = .36f;
@@ -251,7 +308,8 @@ internal sealed class ChapterLoadingView : MonoBehaviour
 
     private void ChangePage(int direction)
     {
-        ShowPage((pageIndex + direction + Pages.Length) % Pages.Length);
+        (string Heading, string Body)[] activePages = CurrentPages;
+        ShowPage((pageIndex + direction + activePages.Length) % activePages.Length);
     }
 
     internal void SetProgress(float progress)
@@ -369,7 +427,7 @@ internal sealed class ChapterLoadingView : MonoBehaviour
         yield return null;
 
         float sceneStartProgress = 0f;
-        if (string.Equals(scenePath, VillageBellSequence.VillageScenePath, StringComparison.Ordinal))
+        if (!GameArchitecture.GameModeLaunchContext.IsMercenariesMode && string.Equals(scenePath, VillageBellSequence.VillageScenePath, StringComparison.Ordinal))
         {
             ResourceRequest bellRequest = Resources.LoadAsync<VillageBellSequence>(VillageBellSequence.ResourceName);
             if (bellRequest != null)

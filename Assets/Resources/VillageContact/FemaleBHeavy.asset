@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: FemaleBHeavy
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 876771440106e6045b100ab3d320c254, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: b0ba83ba1d479964cbcbd28d50d89314, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: beda8d0289bb98a45b77ed97ed9caf98, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: bab9460d27c8b0341bac13c5e24b9535, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.73
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 16
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 80
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 6
+  mixerGroupPath: 
+  voicePriority: 2
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

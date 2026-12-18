@@ -21,6 +21,11 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
     public WeaponBase pistol;
     public WeaponBase rifle;
     public WeaponBase shotgun;
+    public WeaponBase springfield;
+    [Tooltip("镇暴枪的独立武器实例")]
+    public WeaponBase riotGun;
+    [Tooltip("刺鳐战术步枪的独立武器实例")]
+    public WeaponBase stingray;
     public WeaponBase knife;
     [Header("初始兼容备弹")]
     [UnityEngine.Serialization.FormerlySerializedAs("pistolReserveAmmo")]
@@ -76,7 +81,10 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
     {
         WeaponType.Pistol,
         WeaponType.Rifle,
-        WeaponType.Shotgun
+        WeaponType.Shotgun,
+        WeaponType.SpringfieldM1903,
+        WeaponType.RiotGun,
+        WeaponType.Stingray
     };
     /// <summary>武器已切换时的通知回调。</summary>
     public event System.Action<WeaponType> OnWeaponSwitched;
@@ -124,6 +132,54 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         }
     }
 
+    // 模型坐标以米计。护木锚点对应手套内的中指根骨，预留掌面厚度。
+    internal static void ReadLongGunGrip(WeaponType type, out Vector3 trigger, out Vector3 support)
+    {
+        if (type == WeaponType.Stingray)
+        {
+            trigger = new Vector3(0f, 0.004f, 0.022f);
+            support = new Vector3(-0.008f, 0.030f, 0.34f);
+        }
+        else
+        {
+            trigger = new Vector3(0f, 0.019f, 0.051f);
+            support = new Vector3(-0.014f, 0.005f, 0.39f);
+        }
+    }
+
+    private WeaponBase BindLongGun(string key, WeaponBase reference)
+    {
+        if (reference == null || reference.VisualModel == null)
+        {
+            return null;
+        }
+        Transform mount = reference.VisualModel.transform;
+        if (mount.parent == null || mount.parent.name != "RE4_WeaponSocket")
+        {
+            return null;
+        }
+        GameObject prefab = Resources.Load<GameObject>("P1Equipment/" + key);
+        if (prefab == null || !prefab.TryGetComponent(out WeaponBase source) || source.VisualModel == null || source.data == null)
+        {
+            return null;
+        }
+        WeaponBase weapon = Instantiate(source, mount.parent, false);
+        // 插槽空间的原始双手位置，仅用作换弹和收拔时的静态握把参照。
+        Vector3 index = new Vector3(0.109f, -0.096f, -0.018f);
+        Vector3 handAxis = new Vector3(0.303f, -0.108f, -0.052f);
+        if (source.data.weaponType == WeaponType.Stingray)
+        {
+            index = new Vector3(0.131f, -0.093f, 0.008f);
+            handAxis = new Vector3(0.285f, -0.115f, 0.063f);
+        }
+        ReadLongGunGrip(source.data.weaponType, out Vector3 trigger, out Vector3 support);
+        Vector3 rail = support - trigger;
+        Quaternion rotation = Quaternion.FromToRotation(mount.localRotation * rail, handAxis) * mount.localRotation;
+        weapon.transform.SetLocalPositionAndRotation(index - rotation * trigger, rotation);
+        weapon.VisualModel.SetActive(false);
+        return weapon;
+    }
+
     void Start()
     {
         if (knifeModule == null)
@@ -132,6 +188,18 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         }
 
         EnsureReferences();
+        if (riotGun == null)
+        {
+            riotGun = BindLongGun("RiotGun", shotgun);
+        }
+        if (stingray == null)
+        {
+            stingray = BindLongGun("Stingray", rifle);
+        }
+        if (TryGetComponent(out LeonWeaponVisualController visuals))
+        {
+            visuals.BindLongGunBackModels(riotGun, stingray);
+        }
         global::WeaponType selectedValue3;
         if (controller != null)
         {
@@ -161,6 +229,19 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             receiverValue6.Initialize(controller);
         }
 
+        if (springfield != null)
+        {
+            springfield.Initialize(controller);
+        }
+        if (riotGun != null)
+        {
+            riotGun.Initialize(controller);
+        }
+        if (stingray != null)
+        {
+            stingray.Initialize(controller);
+        }
+
         global::WeaponBase receiverValue7 = knife;
         if (!global::System.Object.ReferenceEquals(receiverValue7, null))
         {
@@ -175,6 +256,7 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         RecoverStaleSwitchLock();
         AdvanceBrokenRecoverKnife();
         AdvanceQuickSelectSwitch();
+        AdvanceThrowable();
     }
 
     void OnEnable()
@@ -186,6 +268,11 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
     {
         waitingBrokenRecoverKnife = false;
         hasPendingSlashQuickSelectWeapon = false;
+        waitingForCancelledReload = false;
+        previewDuration = 0f;
+        ThrowHeight = 0f;
+        UseLowThrow = false;
+        releaseDuration = 0f;
         UnbindCoordinatorEvents();
         global::WeaponBase receiverValue8 = pistol;
         if (!global::System.Object.ReferenceEquals(receiverValue8, null))
@@ -203,6 +290,19 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         if (!global::System.Object.ReferenceEquals(receiverValue10, null))
         {
             receiverValue10.CancelReload();
+        }
+
+        if (springfield != null)
+        {
+            springfield.CancelReload();
+        }
+        if (riotGun != null)
+        {
+            riotGun.CancelReload();
+        }
+        if (stingray != null)
+        {
+            stingray.CancelReload();
         }
 
         global::WeaponBase receiverValue11 = knife;
@@ -288,6 +388,20 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             }
         }
 
+        if (springfield == null)
+        {
+            Transform springfieldTransform = transform.Find("Springfield");
+            if (springfieldTransform == null)
+            {
+                springfieldTransform = FindChildByName(transform, "SpringfieldM1903");
+            }
+
+            if (springfieldTransform != null)
+            {
+                springfield = springfieldTransform.GetComponent<WeaponBase>();
+            }
+        }
+
         if (knife == null)
         {
             Transform knifeTransform = transform.Find("小刀");
@@ -329,6 +443,7 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
 
         if (marker == VisualMarker.MagazineAttached && driver != null
             && (type == WeaponType.Rifle && driver.NativeCqbrReloadActive
+                || type == WeaponType.Stingray && driver.StingrayReloadActive
                 || type == WeaponType.Pistol && driver.NativePistolReloadActive))
         {
             CompleteReload(tx.transactionId);
@@ -396,12 +511,273 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         eventsBound = false;
     }
 
+[Header("投掷物与抛物线")]
+    [SerializeField] private ProjectileBase fragProjectile;
+    [SerializeField] private ProjectileBase heavyProjectile;
+    [SerializeField] private ProjectileBase flashProjectile;
+    [SerializeField] private LineRenderer throwableTrajectory;
+    private WeaponType equipmentBeforeThrowable = WeaponType.Pistol;
+    private bool throwableReleased;
+    private Vector3 previewLanding;
+    private float previewDuration;
+    internal float ThrowHeight { get; private set; }
+    internal bool UseLowThrow { get; private set; }
+    private float releaseDuration;
+    private Vector3 releaseLanding;
     private float quickSelectExpiresAt;
+    private bool waitingForCancelledReload;
+
+    private ProjectileBase GetThrowableProjectile(WeaponType type)
+    {
+        switch (type)
+        {
+            case WeaponType.FragGrenade:
+                return fragProjectile;
+            case WeaponType.HeavyGrenade:
+                return heavyProjectile;
+            case WeaponType.FlashGrenade:
+                return flashProjectile;
+            default:
+                return null;
+        }
+    }
+
+    public bool HasEquippableWeapon(WeaponType type)
+    {
+        if (ProjectileBase.IsThrowable(type))
+        {
+            return GetThrowableProjectile(type) != null;
+        }
+
+        return GetWeapon(type) != null;
+    }
+
+    internal int GetThrowableCount(WeaponType type)
+    {
+        if (!ProjectileBase.IsThrowable(type) || !InventoryManager.HasInstance)
+        {
+            return 0;
+        }
+
+        return InventoryManager.Instance.GetItemCount(GetWeaponItemId(type));
+    }
+
+    internal ItemData ReadThrowableItem(WeaponType type)
+    {
+        if (!ProjectileBase.IsThrowable(type))
+        {
+            return null;
+        }
+
+        return Resources.Load<ItemData>("Items/" + GetWeaponItemId(type));
+    }
+
+    private bool IsInventoryBlockingThrowable()
+    {
+        return GameUIManager.HasInstance && GameUIManager.Instance.IsInventoryOpen;
+    }
+
+    internal bool TryThrowEquipped()
+    {
+        WeaponType type = CurrentEquipment;
+        if (coordinator == null || IsInventoryBlockingThrowable() || GetThrowableProjectile(type) == null
+            || !HasWeaponInInventory(type) || !coordinator.RequestThrow(type))
+        {
+            return false;
+        }
+
+        releaseDuration = previewDuration;
+        releaseLanding = previewLanding;
+        return true;
+    }
+
+    internal void CommitThrowableRelease()
+    {
+        WeaponType type = CurrentEquipment;
+        ProjectileBase prefab = GetThrowableProjectile(type);
+        if (prefab == null || isSwitching || IsInventoryBlockingThrowable() || Time.timeScale <= 0f
+            || weaponVisualController == null || !InventoryManager.HasInstance || !GameObjectPoolManager.HasInstance)
+        {
+            return;
+        }
+
+        Transform held = weaponVisualController.GetWeaponVisualRoot(type);
+        // 离手标记可能早于帧末摄像机更新，沿用统一瞄准解算器采样当前可用视线。
+        if (controller != null && controller.CameraController != null && controller.CameraController.aimResolver != null)
+        {
+            AimResolver resolver = controller.CameraController.aimResolver;
+            resolver.Resolve(resolver.fallbackDistance);
+        }
+        if (held == null || !held.gameObject.activeInHierarchy || !TryGetLaunchVelocity(prefab, out Vector3 velocity)
+            || Physics.CheckSphere(held.position, prefab.CollisionRadius, prefab.PreviewMask, QueryTriggerInteraction.Ignore))
+        {
+            return;
+        }
+
+        // 保留确认时看到的落点，补偿离手动画和移动造成的起点变化。
+        if (releaseDuration > 0f)
+        {
+            Vector3 displacement = releaseLanding - held.position;
+            float duration = Mathf.Max(releaseDuration, displacement.magnitude / prefab.LaunchSpeed);
+            velocity = ThrowableCombatModule.ResolvePreviewVelocity(displacement, Physics.gravity, duration, Time.fixedDeltaTime);
+        }
+
+        GameObjectPoolManager pool = GameObjectPoolManager.Instance;
+        GameObject borrowed = pool.Get(prefab.gameObject, held.position, held.rotation);
+        if (borrowed == null)
+        {
+            return;
+        }
+
+        ProjectileBase projectile = borrowed.GetComponent<ProjectileBase>();
+        if (projectile == null || !InventoryManager.Instance.RemoveItem(GetWeaponItemId(type), 1))
+        {
+            pool.Return(borrowed);
+            return;
+        }
+
+        throwableReleased = true;
+        weaponVisualController.SetHeldThrowableVisible(type, false);
+        projectile.PrepareOwner(controller);
+        projectile.Launch(velocity);
+    }
+
+    internal void FinishThrowable()
+    {
+        if (throwableReleased && HasWeaponInInventory(CurrentEquipment))
+        {
+            throwableReleased = false;
+            if (weaponVisualController != null)
+            {
+                weaponVisualController.SetHeldThrowableVisible(CurrentEquipment, true);
+            }
+        }
+    }
+
+    private void AdvanceThrowable()
+    {
+        WeaponType type = CurrentEquipment;
+        bool equipped = ProjectileBase.IsThrowable(type);
+        if (equipped && coordinator != null && IsInventoryBlockingThrowable())
+        {
+            coordinator.CancelUnreleasedThrow();
+        }
+
+        if (equipped && throwableReleased && !isSwitching && coordinator != null && !coordinator.HasActiveWeaponAction
+            && !coordinator.WaitingForWeaponExit && Time.timeScale > 0f && !IsInventoryBlockingThrowable() && !coordinator.IsDead)
+        {
+            FinishThrowable();
+            if (throwableReleased)
+            {
+                WeaponType fallback = equipmentBeforeThrowable;
+                if (!HasWeaponInInventory(fallback) || fallback == WeaponType.Knife)
+                {
+                    TryGetOwnedFallbackWeapon(type, out fallback);
+                }
+
+                SwitchTo(fallback);
+            }
+        }
+
+        previewDuration = 0f;
+        if (!equipped || isSwitching || controller == null || !controller.IsAiming)
+        {
+            ThrowHeight = 0f;
+            UseLowThrow = false;
+        }
+        DrawThrowableTrajectory(equipped);
+    }
+
+    private bool TryGetLaunchVelocity(ProjectileBase prefab, out Vector3 velocity)
+    {
+        velocity = Vector3.zero;
+        RE4CameraController camera = controller.CameraController;
+        if (camera == null || camera.aimResolver == null || !camera.aimResolver.IsConfigured)
+        {
+            return false;
+        }
+
+        Vector3 direction = camera.aimResolver.worldAimTarget.forward + Vector3.up * 0.20f;
+        velocity = direction.normalized * prefab.LaunchSpeed;
+        return true;
+    }
+
+    private void DrawThrowableTrajectory(bool equipped)
+    {
+        if (throwableTrajectory == null)
+        {
+            return;
+        }
+
+        throwableTrajectory.enabled = false;
+        if (!equipped || throwableReleased || isSwitching || IsInventoryBlockingThrowable() || Time.timeScale <= 0f
+            || controller == null || controller.IsFirearmStanceBlocked || !controller.IsAiming
+            || coordinator == null || coordinator.HasActiveWeaponAction || weaponVisualController == null)
+        {
+            return;
+        }
+
+        ProjectileBase prefab = GetThrowableProjectile(CurrentEquipment);
+        Transform held = weaponVisualController.GetWeaponVisualRoot(CurrentEquipment);
+        if (prefab == null || held == null || !held.gameObject.activeInHierarchy || !TryGetLaunchVelocity(prefab, out Vector3 velocity))
+        {
+            return;
+        }
+
+        Vector3 origin = held.position;
+        if (Physics.CheckSphere(origin, prefab.CollisionRadius, prefab.PreviewMask, QueryTriggerInteraction.Ignore))
+        {
+            return;
+        }
+
+        float timestep = Time.fixedDeltaTime;
+        int steps = Mathf.CeilToInt(prefab.FuseSeconds / timestep);
+        throwableTrajectory.positionCount = steps + 1;
+        float horizontalRange = 13f;
+        Vector3 previous = origin;
+        throwableTrajectory.SetPosition(0, origin);
+        for (int index = 1; index <= steps; index++)
+        {
+            velocity += Physics.gravity * timestep;
+            Vector3 point = previous + velocity * timestep;
+            Vector3 delta = point - previous;
+            if (Physics.SphereCast(previous, prefab.CollisionRadius, delta.normalized, out RaycastHit hit,
+                delta.magnitude, prefab.PreviewMask, QueryTriggerInteraction.Ignore))
+            {
+                throwableTrajectory.positionCount = index + 1;
+                throwableTrajectory.SetPosition(index, hit.point);
+                Vector3 center = previous + delta.normalized * hit.distance;
+                horizontalRange = Vector3.ProjectOnPlane(center - controller.transform.position, Vector3.up).magnitude;
+                if (hit.normal.y >= 0.75f && hit.rigidbody == null)
+                {
+                    previewLanding = center;
+                    previewDuration = (index - 1 + hit.distance / delta.magnitude) * timestep;
+                }
+                break;
+            }
+
+            throwableTrajectory.SetPosition(index, point);
+            previous = point;
+        }
+
+        // 近处采用低抛，分开进入和退出距离，避免临界处因持物姿态变化反复切换。
+        if (horizontalRange <= 5f)
+        {
+            UseLowThrow = true;
+        }
+        else if (horizontalRange >= 6f)
+        {
+            UseLowThrow = false;
+        }
+        ThrowHeight = Mathf.SmoothStep(-1f, 1f, Mathf.InverseLerp(3f, 12f, horizontalRange));
+        throwableTrajectory.enabled = true;
+    }
 
     public bool QuickSelectSwitch(WeaponType type)
     {
         EnsureReferences();
-        if (!CanKeepQuickSelectInput() || !IsGunWeapon(type) || !HasWeaponInInventory(type) || GetWeapon(type) == null)
+        if (!CanKeepQuickSelectInput() || (!IsGunWeapon(type) && !ProjectileBase.IsThrowable(type))
+            || !HasWeaponInInventory(type) || !HasEquippableWeapon(type))
         {
             return false;
         }
@@ -409,6 +785,16 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         if (controller.currentState == LeonState.Staggered && coordinator != null && coordinator.IsPlayingHitRecovery)
         {
             coordinator.TryInterruptHitRecoveryForAction();
+        }
+
+        if (!isSwitching && controller.currentState == LeonState.Reloading && controller.currentWeapon != type
+            && TryGetComponent(out LeonCombat reloadOwner))
+        {
+            if (driver != null && reloadOwner.TryCancelReloadForSwitch())
+            {
+                driver.ExitReloadForQuickSelect();
+                waitingForCancelledReload = true;
+            }
         }
 
         if (isSwitching || !CanExecuteQuickSelect())
@@ -434,6 +820,14 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
 
     private bool CanExecuteQuickSelect()
     {
+        if (waitingForCancelledReload)
+        {
+            if (driver != null && !driver.IsQuickSelectLayerReady())
+            {
+                return false;
+            }
+            waitingForCancelledReload = false;
+        }
         return controller.CanAct() && controller.currentState != LeonState.Reloading &&
             controller.currentState != LeonState.Shooting && !coordinator.HasActiveFullBodyAction &&
             !coordinator.HasActiveWeaponAction && !coordinator.WaitingForWeaponExit && !coordinator.HasPendingWeaponSwitch;
@@ -446,8 +840,14 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             return;
         }
 
+        // 已接受的连续预选要等本次收拔结束。输入许可丢失、事务中断和禁用仍立即作废。
+        if (isSwitching || coordinator != null && coordinator.HasPendingWeaponSwitch)
+        {
+            quickSelectExpiresAt = Time.time + 2.5f;
+        }
         if (!CanKeepQuickSelectInput() || Time.time > quickSelectExpiresAt)
         {
+            waitingForCancelledReload = false;
             hasPendingSlashQuickSelectWeapon = false;
             return;
         }
@@ -517,6 +917,30 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             return false;
         }
 
+        // 必须先有成对的独立收拔状态，避免进入后无法退出或借用旧枪状态。
+        if (type is WeaponType.RiotGun or WeaponType.Stingray)
+        {
+            if (driver == null || !driver.HasDedicatedSwitchPair(type))
+            {
+                return false;
+            }
+        }
+
+        if (type == WeaponType.RiotGun && riotGun == null)
+        {
+            return false;
+        }
+
+        if (type == WeaponType.Stingray && stingray == null)
+        {
+            return false;
+        }
+
+        if (type == WeaponType.SpringfieldM1903 && springfield == null)
+        {
+            return false;
+        }
+
         if (type != WeaponType.Knife && !HasWeaponInInventory(type))
         {
             return false;
@@ -524,6 +948,12 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
 
         // 枪械之间切换时保留蹲伏；切到小刀前必须安全站起。
         if (type == WeaponType.Knife && controller.IsCrouching && !controller.TrySetCrouching(false))
+        {
+            return false;
+        }
+
+        if (ProjectileBase.IsThrowable(type) && (GetThrowableProjectile(type) == null
+            || controller.IsCrouching && !controller.TrySetCrouching(false)))
         {
             return false;
         }
@@ -538,6 +968,12 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         }
 
         currentSwitchTxId = coordinator.CurrentWeaponTransactionId;
+        if (ProjectileBase.IsThrowable(type) && !ProjectileBase.IsThrowable(oldType))
+        {
+            equipmentBeforeThrowable = oldType;
+        }
+
+        throwableReleased = false;
         return true;
     }
 
@@ -616,7 +1052,7 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             return;
         }
 
-        if (tx.weaponActionType == WeaponActionType.KnifeHide && IsGunWeapon(tx.pendingWeaponType))
+        if (tx.weaponActionType == WeaponActionType.KnifeHide && (IsGunWeapon(tx.pendingWeaponType) || ProjectileBase.IsThrowable(tx.pendingWeaponType)))
         {
             RuntimeModule.CommitEquipment(tx.pendingWeaponType);
             NotifyEquipmentListeners();
@@ -885,14 +1321,48 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
 
     string GetWeaponItemId(WeaponType type)
     {
-        return type switch
+        if (type == WeaponType.Pistol)
         {
-            WeaponType.Pistol => "pistol",
-            WeaponType.Rifle => "rifle",
-            WeaponType.Shotgun => "shotgun",
-            WeaponType.Knife => "knife",
-            _ => null
-        };
+            return "pistol";
+        }
+        else if (type == WeaponType.Rifle)
+        {
+            return "rifle";
+        }
+        else if (type == WeaponType.Shotgun)
+        {
+            return "shotgun";
+        }
+        else if (type == WeaponType.SpringfieldM1903)
+        {
+            return "springfield_m1903";
+        }
+        else if (type == WeaponType.Stingray)
+        {
+            return "stingray";
+        }
+        else if (type == WeaponType.RiotGun)
+        {
+            return "riot_gun";
+        }
+        else if (type == WeaponType.FragGrenade)
+        {
+            return "frag_grenade";
+        }
+        else if (type == WeaponType.HeavyGrenade)
+        {
+            return "heavy_grenade";
+        }
+        else if (type == WeaponType.FlashGrenade)
+        {
+            return "flash_grenade";
+        }
+        else if (type == WeaponType.Knife)
+        {
+            return "knife";
+        }
+
+        return null;
     }
 
     void BeginUnscaledAnimatorForPausedMenu()
@@ -989,14 +1459,41 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
 
     public WeaponBase GetWeapon(WeaponType weaponType)
     {
-        return weaponType switch
+        if (weaponType == WeaponType.Pistol)
         {
-            WeaponType.Pistol => pistol,
-            WeaponType.Rifle => rifle,
-            WeaponType.Shotgun => shotgun,
-            WeaponType.Knife => knife,
-            _ => pistol
-        };
+            return pistol;
+        }
+        else if (weaponType == WeaponType.Rifle)
+        {
+            return rifle;
+        }
+        else if (weaponType == WeaponType.Shotgun)
+        {
+            return shotgun;
+        }
+        else if (weaponType == WeaponType.SpringfieldM1903)
+        {
+            return springfield;
+        }
+        else if (weaponType == WeaponType.RiotGun)
+        {
+            return riotGun;
+        }
+        else if (weaponType == WeaponType.Stingray)
+        {
+            return stingray;
+        }
+        else if (weaponType == WeaponType.Knife)
+        {
+            return knife;
+        }
+
+        if (ProjectileBase.IsThrowable(weaponType))
+        {
+            return null;
+        }
+
+        return pistol;
     }
 
     public void ForceSyncCurrentWeapon(WeaponType type, bool notify)
@@ -1028,7 +1525,7 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         if (driver != null)
         {
             driver.SetKnifeMode(type == WeaponType.Knife);
-            if (IsGunWeapon(type))
+            if (IsGunWeapon(type) || ProjectileBase.IsThrowable(type))
             {
                 driver.SetWeaponType(type);
             }
@@ -1088,7 +1585,7 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             return false;
         }
 
-        return weapon.currentAmmo < weapon.data.magazineSize && GetReserveAmmo(weaponType) > 0;
+        return weapon.currentAmmo < weapon.MagazineCapacity && GetReserveAmmo(weaponType) > 0;
     }
 
     public bool LoadOneRoundFromReserve(WeaponType weaponType)
@@ -1123,7 +1620,11 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         }
 
         NotifyCurrentAmmoChanged(weapon);
-        if (weaponType == WeaponType.Shotgun && weapon.WeaponAudioRef != null)
+        if (weaponType == WeaponType.SpringfieldM1903 && weapon.WeaponAudioRef != null)
+        {
+            weapon.WeaponAudioRef.PlayActionMarker(VisualMarker.MagazineAttached);
+        }
+        else if (weaponType == WeaponType.Shotgun && weapon.WeaponAudioRef != null)
         {
             bool hasSourceCue = driver != null && driver.NativeW870ReloadActive
                 && TryGetComponent<NativeActionAudio>(out var nativeAudio) && nativeAudio.isActiveAndEnabled && nativeAudio.w870InsertMarkers;
@@ -1153,7 +1654,7 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
         }
 
         WeaponType weaponType = weapon.data.weaponType;
-        int magazineSize = weapon.data.magazineSize;
+        int magazineSize = weapon.MagazineCapacity;
         global::System.Action<global::WeaponType, int, int> receiverValue32 = OnCurrentAmmoChanged;
         if (!global::System.Object.ReferenceEquals(receiverValue32, null))
         {
@@ -1190,7 +1691,7 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             return;
         }
 
-        if (weapon.isReloading || weapon.currentAmmo >= weapon.data.magazineSize)
+        if (weapon.isReloading || weapon.currentAmmo >= weapon.MagazineCapacity)
         {
             return;
         }
@@ -1218,33 +1719,47 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
             return false;
         }
 
-        return weapon.currentAmmo < weapon.data.magazineSize && GetReserveAmmo(controller.currentWeapon) > 0;
+        return weapon.currentAmmo < weapon.MagazineCapacity && GetReserveAmmo(controller.currentWeapon) > 0;
     }
 
     public int GetReserveAmmo(WeaponType weapon)
     {
         if (InventoryManager.HasInstance)
         {
-            string itemId = weapon switch
+            string itemId = null;
+            if (weapon == WeaponType.Pistol)
             {
-                WeaponType.Pistol => "pistol_ammo",
-                WeaponType.Rifle => "rifle_ammo",
-                WeaponType.Shotgun => "shotgun_ammo",
-                _ => null
-            };
+                itemId = "pistol_ammo";
+            }
+            else if (weapon == WeaponType.Rifle || weapon == WeaponType.SpringfieldM1903 || weapon == WeaponType.Stingray)
+            {
+                itemId = "rifle_ammo";
+            }
+            else if (weapon == WeaponType.Shotgun || weapon == WeaponType.RiotGun)
+            {
+                itemId = "shotgun_ammo";
+            }
+
             if (itemId != null)
             {
                 return InventoryManager.Instance.GetItemCount(itemId);
             }
         }
 
-        return weapon switch
+        if (weapon == WeaponType.Pistol)
         {
-            WeaponType.Pistol => pistolReserveAmmo,
-            WeaponType.Rifle => rifleReserveAmmo,
-            WeaponType.Shotgun => shotgunReserveAmmo,
-            _ => 0
-        };
+            return pistolReserveAmmo;
+        }
+        else if (weapon == WeaponType.Rifle || weapon == WeaponType.SpringfieldM1903 || weapon == WeaponType.Stingray)
+        {
+            return rifleReserveAmmo;
+        }
+        else if (weapon == WeaponType.Shotgun || weapon == WeaponType.RiotGun)
+        {
+            return shotgunReserveAmmo;
+        }
+
+        return 0;
     }
 
     public void AddReserveAmmo(WeaponType weapon, int amount)
@@ -1259,13 +1774,20 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
     {
         if (InventoryManager.HasInstance)
         {
-            string itemId = weapon switch
+            string itemId = null;
+            if (weapon == WeaponType.Pistol)
             {
-                WeaponType.Pistol => "pistol_ammo",
-                WeaponType.Rifle => "rifle_ammo",
-                WeaponType.Shotgun => "shotgun_ammo",
-                _ => null
-            };
+                itemId = "pistol_ammo";
+            }
+            else if (weapon == WeaponType.Rifle || weapon == WeaponType.SpringfieldM1903 || weapon == WeaponType.Stingray)
+            {
+                itemId = "rifle_ammo";
+            }
+            else if (weapon == WeaponType.Shotgun || weapon == WeaponType.RiotGun)
+            {
+                itemId = "shotgun_ammo";
+            }
+
             if (itemId != null)
             {
                 InventoryManager.Instance.RemoveItem(itemId, amount);
@@ -1281,12 +1803,17 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
 
     private static bool IsGunWeapon(WeaponType type)
     {
-        return type == WeaponType.Pistol || type == WeaponType.Rifle || type == WeaponType.Shotgun;
+        return type == WeaponType.Pistol
+            || type == WeaponType.Rifle
+            || type == WeaponType.Shotgun
+            || type == WeaponType.SpringfieldM1903
+            || type == WeaponType.Stingray
+            || type == WeaponType.RiotGun;
     }
 
     private static bool IsSupportedWeapon(WeaponType type)
     {
-        return IsGunWeapon(type) || type == WeaponType.Knife;
+        return IsGunWeapon(type) || type == WeaponType.Knife || ProjectileBase.IsThrowable(type);
     }
 
     private static Transform FindChildByName(Transform root, string childName)
@@ -1334,33 +1861,121 @@ public class LeonWeaponHandler : MonoBehaviour, ICrosshairWeaponProvider
 
     public int GetMaxAmmo()
     {
-        global::WeaponBase receiverValue39 = GetCurrentWeapon();
-        // 空值判断前缓存的接收者值40的弹匣尺寸。
-        int? availableValue43;
-        if (!global::System.Object.ReferenceEquals(receiverValue39, null))
-        {
-            global::WeaponData receiverValue40 = receiverValue39.data;
-            if (!global::System.Object.ReferenceEquals(receiverValue40, null))
-            {
-                availableValue43 = receiverValue40.magazineSize;
-            }
-            else
-            {
-                availableValue43 = default;
-            }
-        }
-        else
-        {
-            availableValue43 = default;
-        }
-
-        if (availableValue43.HasValue)
-        {
-            return availableValue43.Value;
-        }
-        else
+        WeaponBase weapon = GetCurrentWeapon();
+        if (weapon == null)
         {
             return 0;
         }
+        return weapon.MagazineCapacity;
+    }
+
+    internal void RestoreStoryMagazines()
+    {
+        if (riotGun != null)
+        {
+            riotGun.RestoreStoryMagazine();
+        }
+        if (stingray != null)
+        {
+            stingray.RestoreStoryMagazine();
+        }
+        if (pistol != null)
+        {
+            pistol.RestoreStoryMagazine();
+        }
+        if (shotgun != null)
+        {
+            shotgun.RestoreStoryMagazine();
+        }
+        if (springfield != null)
+        {
+            springfield.RestoreStoryMagazine();
+        }
+        if (rifle != null)
+        {
+            rifle.RestoreStoryMagazine();
+        }
+    }
+
+    private readonly System.Collections.Generic.Dictionary<string, WeaponBase> externalWeapons =
+        new System.Collections.Generic.Dictionary<string, WeaponBase>(System.StringComparer.Ordinal);
+    private readonly System.Collections.Generic.Dictionary<GameArchitecture.WeaponAttachmentSlotKind, GameArchitecture.IWeaponAttachment> equippedAttachments =
+        new System.Collections.Generic.Dictionary<GameArchitecture.WeaponAttachmentSlotKind, GameArchitecture.IWeaponAttachment>();
+
+    public bool RegisterExternalWeapon(string weaponId, WeaponBase weaponInstance)
+    {
+        if (string.IsNullOrWhiteSpace(weaponId) || weaponInstance == null)
+        {
+            return false;
+        }
+
+        externalWeapons[weaponId] = weaponInstance;
+        return true;
+    }
+
+    public bool TryGetExternalWeapon(string weaponId, out WeaponBase weaponInstance)
+    {
+        if (string.IsNullOrWhiteSpace(weaponId))
+        {
+            weaponInstance = null;
+            return false;
+        }
+
+        return externalWeapons.TryGetValue(weaponId, out weaponInstance);
+    }
+
+    public bool EquipAttachment(GameArchitecture.IWeaponAttachment attachment)
+    {
+        if (attachment == null || attachment.SlotKind == GameArchitecture.WeaponAttachmentSlotKind.None)
+        {
+            return false;
+        }
+
+        equippedAttachments[attachment.SlotKind] = attachment;
+        return true;
+    }
+
+    public bool UnequipAttachment(GameArchitecture.WeaponAttachmentSlotKind slotKind)
+    {
+        return equippedAttachments.Remove(slotKind);
+    }
+
+    public bool HasAttachment(GameArchitecture.WeaponAttachmentSlotKind slotKind)
+    {
+        return equippedAttachments.ContainsKey(slotKind);
+    }
+
+    public WeaponAimStyle ResolveEffectiveAimStyle(WeaponData weaponData)
+    {
+        if (weaponData == null)
+        {
+            return WeaponAimStyle.OverShoulder;
+        }
+
+        bool supportsOpticScope = weaponData.weaponType == WeaponType.SpringfieldM1903
+            || weaponData.weaponType == WeaponType.Stingray
+            || weaponData.weaponType == WeaponType.Rifle;
+        if (supportsOpticScope)
+        {
+            if (!InventoryManager.HasInstance && HasAttachment(GameArchitecture.WeaponAttachmentSlotKind.OpticScope))
+            {
+                return WeaponAimStyle.ScopeAds;
+            }
+
+            if (InventoryManager.Instance != null
+                && InventoryManager.Instance.HasWeaponWithAttachedScope(weaponData.weaponType))
+            {
+                return WeaponAimStyle.ScopeAds;
+            }
+
+            return WeaponAimStyle.IronSightAds;
+        }
+
+        if (weaponData.defaultAimStyle == WeaponAimStyle.OverShoulder)
+        {
+            return WeaponAimStyle.OverShoulder;
+        }
+
+        return weaponData.defaultAimStyle;
     }
 }

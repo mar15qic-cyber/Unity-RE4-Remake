@@ -1,5 +1,13 @@
 using UnityEngine;
 
+/// <summary>武器瞄准镜头风格：常规越肩、无镜机瞄 ADS、装备瞄具开镜 ADS。</summary>
+public enum WeaponAimStyle
+{
+    OverShoulder = 0,
+    IronSightAds = 1,
+    ScopeAds = 2
+}
+
 /// <summary>武器开火模式（半自动、全自动、单发）。</summary>
 public enum FireMode
 {
@@ -79,4 +87,25 @@ public class WeaponData : ScriptableObject
     [Header("背枪挂点")]
     [Tooltip("拔枪交接帧中枪体根骨相对于上脊柱的位姿，由配套角色与枪体动作读取。")]
     public Pose stowedRootInSpine;
+
+    [Header("ADS 瞄准与配件扩展")]
+    [Tooltip("默认瞄准镜头模式：手枪/霰弹走越肩，春田与 CQBR 支持机瞄/开镜 ADS。")]
+    public WeaponAimStyle defaultAimStyle = WeaponAimStyle.OverShoulder;
+
+    [Tooltip("是否为栓动拉栓枪械（例如春田步枪 SR M1903）。")]
+    public bool isBoltAction;
+
+    [Tooltip("无瞄具机瞄 ADS 目标视野 FOV。")]
+    [Range(15f, 65f)]
+    public float ironSightAdsFov = 42f;
+
+    [Tooltip("装备瞄准镜开镜 ADS 目标视野 FOV。")]
+    [Range(8f, 45f)]
+    public float scopeAdsFov = 20f;
+
+    [Tooltip("瞄准镜开启时是否启用 Camera_RTT 实时渲染画面（对应 wp4400_00_Lens_Mat）。")]
+    public bool usesScopeRenderTexture;
+
+    [Tooltip("该武器允许挂载的配件槽位列表（例如瞄准镜、下挂激光发射器）。")]
+    public GameArchitecture.WeaponAttachmentSlotKind[] supportedAttachmentSlots = System.Array.Empty<GameArchitecture.WeaponAttachmentSlotKind>();
 }

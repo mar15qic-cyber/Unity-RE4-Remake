@@ -46,3 +46,9 @@ MonoBehaviour:
   stowedRootInSpine:
     position: {x: 0.1468412, y: -0.035820547, z: -0.21570328}
     rotation: {x: 0.70206016, y: 0.17825212, z: -0.48713225, w: 0.48789427}
+  defaultAimStyle: 1
+  isBoltAction: 0
+  ironSightAdsFov: 38
+  scopeAdsFov: 20
+  usesScopeRenderTexture: 0
+  supportedAttachmentSlots: 01000000

@@ -32,6 +32,44 @@ namespace RE4.ChapterOne
             }
         }
 
+        internal readonly struct EnemyTurnGait
+        {
+            public readonly int turnStartFrame;
+            public readonly int turnDoneFrame;
+            public readonly int exitFrame;
+            public readonly int cycleFrame;
+            public readonly int cycleFrames;
+            public readonly float nominalYawDegrees;
+            public readonly float turnTravel;
+            public readonly float totalTravel;
+            public readonly int fromPace;
+            public readonly int toPace;
+
+            public EnemyTurnGait(
+                int turnStartFrame,
+                int turnDoneFrame,
+                int exitFrame,
+                int cycleFrame,
+                int cycleFrames,
+                float nominalYawDegrees,
+                float turnTravel,
+                float totalTravel,
+                int fromPace,
+                int toPace)
+            {
+                this.turnStartFrame = turnStartFrame;
+                this.turnDoneFrame = turnDoneFrame;
+                this.exitFrame = exitFrame;
+                this.cycleFrame = cycleFrame;
+                this.cycleFrames = cycleFrames;
+                this.nominalYawDegrees = nominalYawDegrees;
+                this.turnTravel = turnTravel;
+                this.totalTravel = totalTravel;
+                this.fromPace = fromPace;
+                this.toPace = toPace;
+            }
+        }
+
         // 在目标骨架上采样原版关节姿势和根位移，记录进入相位、交接帧及制动距离。
         private static readonly Dictionary<string, EnemyGait> EnemyGaits = new()
         {
@@ -66,6 +104,29 @@ namespace RE4.ChapterOne
             { "Salvador_2002", new(74, 18, 60, 39f / 53f, 1.57f, 2, 0) }
         };
 
+        // 由烘焙后的 18 段转向片段采样得到的旋转窗口、Unity 左手系偏航总角、根位移及最优交接步态相位。
+        private static readonly Dictionary<string, EnemyTurnGait> EnemyTurnGaits = new()
+        {
+            { "Ganado_3012", new(14, 55, 130, 40, 83, -89.9f, 0.56f, 1.84f, 0, 1) },
+            { "Ganado_3013", new(24, 55, 110, 63, 83, 89.9f, 0.48f, 2.57f, 0, 1) },
+            { "Ganado_3014", new(9, 67, 188, 40, 83, 180.0f, 0.57f, 2.64f, 0, 1) },
+            { "Ganado_3036", new(79, 135, 255, 50, 83, 180.0f, 0.76f, 0.97f, 1, 1) },
+            { "GanadoArmed_3012", new(24, 54, 149, 61, 84, -89.8f, 0.48f, 1.99f, 0, 1) },
+            { "GanadoArmed_3013", new(29, 61, 177, 58, 84, 89.7f, 0.61f, 2.74f, 0, 1) },
+            { "GanadoArmed_3014", new(16, 82, 209, 59, 84, 180.0f, 0.51f, 2.09f, 0, 1) },
+            { "GanadoArmed_3036", new(75, 152, 229, 14, 84, 179.9f, 0.26f, 1.02f, 1, 1) },
+            { "Salvador_3012", new(29, 101, 114, 6, 92, -90.0f, 1.17f, 2.40f, 0, 1) },
+            { "Salvador_3013", new(35, 96, 159, 14, 92, 90.0f, 0.65f, 1.81f, 0, 1) },
+            { "Salvador_3014", new(36, 106, 117, 90, 92, -179.9f, 0.69f, 2.14f, 0, 1) },
+            { "Salvador_3015", new(51, 141, 174, 15, 92, 180.0f, 1.23f, 1.83f, 0, 1) },
+            { "Salvador_3036", new(25, 83, 112, 15, 92, 179.9f, 0.45f, 1.21f, 1, 1) },
+            { "Salvador_3046", new(40, 83, 168, 36, 53, 179.9f, 1.08f, 2.82f, 2, 2) },
+            { "Salvador_3062", new(23, 80, 106, 11, 92, -90.0f, 0.97f, 2.13f, 0, 1) },
+            { "Salvador_3063", new(46, 80, 108, 11, 92, 90.0f, 0.42f, 1.50f, 0, 1) },
+            { "Salvador_3064", new(39, 98, 130, 11, 92, -179.9f, 0.82f, 2.35f, 0, 1) },
+            { "Salvador_3065", new(52, 138, 176, 13, 92, 180.0f, 1.21f, 1.94f, 0, 1) }
+        };
+
         private float enemyTravelLimit = float.PositiveInfinity;
 
         internal static bool TryGetEnemyGait(string id, out EnemyGait edge)
@@ -73,6 +134,16 @@ namespace RE4.ChapterOne
             if (id != null)
             {
                 return EnemyGaits.TryGetValue(id, out edge);
+            }
+            edge = default;
+            return false;
+        }
+
+        internal static bool TryGetEnemyTurnGait(string id, out EnemyTurnGait edge)
+        {
+            if (id != null)
+            {
+                return EnemyTurnGaits.TryGetValue(id, out edge);
             }
             edge = default;
             return false;

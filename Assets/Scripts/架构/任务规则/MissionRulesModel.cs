@@ -45,6 +45,17 @@ public sealed partial class MissionRulesModel
 
     private int reinforcementStep;
     private int reinforcementCapacity;
+    private bool continuousVillage;
+
+    public void EnableContinuousVillage(int capacity)
+    {
+        if (capacity < reinforcementCapacity || reinforcementStep <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(capacity));
+        }
+        reinforcementCapacity = capacity;
+        continuousVillage = true;
+    }
     private int reinforcementsGenerated;
     private int bellKillTarget;
 
@@ -59,6 +70,10 @@ public sealed partial class MissionRulesModel
                 return 0;
             }
 
+            if (continuousVillage)
+            {
+                return Math.Max(0, reinforcementCapacity - AliveCount);
+            }
             int earned = TotalKills / reinforcementStep * reinforcementStep;
             return Math.Max(0, Math.Min(earned - reinforcementsGenerated, reinforcementCapacity - AliveCount));
         }
@@ -95,6 +110,7 @@ public sealed partial class MissionRulesModel
         this.survivalDuration = survivalDuration;
         this.advanceRatio = advanceRatio;
         reinforcementStep = 0;
+        continuousVillage = false;
         reinforcementCapacity = 0;
         reinforcementsGenerated = 0;
         bellKillTarget = 0;

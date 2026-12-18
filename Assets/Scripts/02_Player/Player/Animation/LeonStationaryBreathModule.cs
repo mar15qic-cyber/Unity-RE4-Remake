@@ -2,7 +2,7 @@ using UnityEngine;
 
 /// <summary>
 /// 站定瞄准呼吸层动画子模块。
-/// 统一管理手枪、W870 霰弹枪与 CQBR 步枪站定瞄准时的呼吸图层淡入淡出、循环相位同步与相机呼吸采样。
+/// 管理站定瞄准的呼吸图层、循环相位和相机采样权重。
 /// </summary>
 internal sealed class LeonStationaryBreathModule
 {
@@ -12,10 +12,13 @@ internal sealed class LeonStationaryBreathModule
     internal const string W870BreathStateName = "NativeW870StationaryBreath";
     internal const string CqbrBreathLayerName = "Stationary CQBR ADS";
     internal const string CqbrBreathStateName = "NativeCqbrStationaryBreath";
+    internal const string SpringfieldBreathLayerName = "Stationary Springfield ADS";
+    internal const string SpringfieldBreathStateName = "NativeSpringfieldStationaryBreath";
 
     private static readonly int PistolBreathState = Animator.StringToHash(PistolBreathStateName);
     private static readonly int W870BreathState = Animator.StringToHash(W870BreathStateName);
     private static readonly int CqbrBreathState = Animator.StringToHash(CqbrBreathStateName);
+    private static readonly int SpringfieldBreathState = Animator.StringToHash(SpringfieldBreathStateName);
 
     private struct StandingBreath
     {
@@ -27,6 +30,7 @@ internal sealed class LeonStationaryBreathModule
     private StandingBreath pistolBreath;
     private StandingBreath w870Breath;
     private StandingBreath cqbrBreath;
+    private StandingBreath springfieldBreath;
 
     public LeonStationaryBreathModule(LeonAnimatorDriver owner)
     {
@@ -61,6 +65,12 @@ internal sealed class LeonStationaryBreathModule
             targetLayerName = PistolBreathLayerName;
             targetStateHash = PistolBreathState;
         }
+        else if (weapon == WeaponType.SpringfieldM1903)
+        {
+            weight = springfieldBreath.cameraWeight;
+            targetLayerName = SpringfieldBreathLayerName;
+            targetStateHash = SpringfieldBreathState;
+        }
         else
         {
             return false;
@@ -84,7 +94,7 @@ internal sealed class LeonStationaryBreathModule
     }
 
     /// <summary>
-    /// 按手枪、W870、CQBR 既有顺序更新三把武器的站定瞄准呼吸图层。
+    /// 更新站定呼吸，春田和 W870 共用瞄准相位，按当前武器各自控制对应图层。
     /// </summary>
     public void UpdateAll(
         bool pistolHolding,
@@ -97,6 +107,7 @@ internal sealed class LeonStationaryBreathModule
         UpdateStationaryGunBreath(PistolBreathLayerName, PistolBreathState, WeaponType.Pistol, pistolHolding, pistolFiring, ref pistolBreath);
         UpdateStationaryGunBreath(W870BreathLayerName, W870BreathState, WeaponType.Shotgun, w870Holding, w870Firing, ref w870Breath);
         UpdateStationaryGunBreath(CqbrBreathLayerName, CqbrBreathState, WeaponType.Rifle, cqbrHolding, cqbrFiring, ref cqbrBreath);
+        UpdateStationaryGunBreath(SpringfieldBreathLayerName, SpringfieldBreathState, WeaponType.SpringfieldM1903, w870Holding, w870Firing, ref springfieldBreath);
     }
 
     private void UpdateStationaryGunBreath(
@@ -129,7 +140,8 @@ internal sealed class LeonStationaryBreathModule
             && owner.ActiveFullBodyAction == FullBodyActionType.None;
         int baseStateHash = animator.GetCurrentAnimatorStateInfo(0).shortNameHash;
         bool isBaseStandingIdle = baseStateHash == LeonAnimatorDriver.NativeIdleState
-            || (weapon == WeaponType.Rifle && baseStateHash == LeonAnimatorDriver.NativeCqbrIdleState);
+            || (weapon == WeaponType.Rifle && baseStateHash == LeonAnimatorDriver.NativeCqbrIdleState)
+            || (weapon == WeaponType.SpringfieldM1903 && baseStateHash == owner.StateHashBaseIdle);
         bool stationary = aiming
             && host.IsGrounded
             && !host.IsInjured

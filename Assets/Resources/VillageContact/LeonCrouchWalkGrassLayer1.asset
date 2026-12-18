@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: LeonCrouchWalkGrassLayer1
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 3507c260a70fa39449fcd4126280e6e9, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: fe2ae99c9f8217d4f97a0cf8e74773b6, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 7af2983af51fe23479128c1dc41ba059, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: ecba08fc2dd315c4193f82deaa939334, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 4ee4d9c839af6be4e84db5171165d42f, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 49d021a056c7c6048ba04fae704d769f, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.36
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

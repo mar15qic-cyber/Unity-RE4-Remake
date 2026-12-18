@@ -68,6 +68,10 @@ internal sealed class QTEInteractionPromptModule
     {
         promptSnapshotFrame = -1;
         RefreshInteractionSnapshots();
+        if (pendingBodySnapshot.IsValid && IsPerfectParryTarget(pendingBodySnapshot.Action))
+        {
+            return pendingBodySnapshot;
+        }
         if (interactSnapshot.IsValid)
         {
             return interactSnapshot;
@@ -83,6 +87,12 @@ internal sealed class QTEInteractionPromptModule
         }
 
         return pendingBodySnapshot;
+    }
+
+    private bool IsPerfectParryTarget(ActionHandle action)
+    {
+        return action.Valid && owner.combat != null && owner.combat.knifeModule != null
+            && owner.combat.knifeModule.MatchesPerfectTarget(action);
     }
 
     internal InteractionPromptSnapshot ReadThrustFollowUpPickup()
@@ -165,6 +175,14 @@ internal sealed class QTEInteractionPromptModule
 
         if (request.Kind == InteractionPromptKind.BodyTechnique && request.Target is VillagerQTEParticipant body)
         {
+            if (!request.CanExecute)
+            {
+                Camera camera = ReadPromptCamera();
+                if (camera == null || !IsPromptVisible(camera, body, body.Root.position + Vector3.up * 1.85f))
+                {
+                    return false;
+                }
+            }
             return owner.TryStartBodyTechniqueForModule(body, request.Technique, out _);
         }
 
@@ -377,8 +395,10 @@ internal sealed class QTEInteractionPromptModule
                 }
             }
 
-            if (bodyVisible
-                && distance < pendingBodyDistance
+            bool parried = IsPerfectParryTarget(action);
+            bool preferred = parried || (!IsPerfectParryTarget(pendingBodySnapshot.Action) && distance < pendingBodyDistance);
+            // 收势镜头可能暂时遮住头顶提示。只缓存本次完美弹反的目标，执行时仍检查显示和接近条件。
+            if ((bodyVisible || parried) && preferred
                 && target.TryReadPendingBodyTechnique(owner.controller, out int pendingTechnique))
             {
                 pendingBodyDistance = distance;
@@ -406,7 +426,7 @@ internal sealed class QTEInteractionPromptModule
                     "体术",
                     bodyPosition,
                     technique);
-                if (near && distance < bodyDistance)
+                if (near && (parried || (!IsPerfectParryTarget(interactSnapshot.Action) && distance < bodyDistance)))
                 {
                     bodyDistance = distance;
                     interactSnapshot = snapshot;

@@ -37,6 +37,8 @@ internal sealed class EnemyAttackReservationModule
     private VillagerController selectedAttackCandidate;
     private int lastAttackReevaluationFrame = -1;
     private float nextAttackAllowedTime;
+    private readonly Dictionary<VillagerController, float> contactAt = new();
+    private float hardRecovery;
 
     /// <summary>创建敌群攻击名额模块实例。</summary>
     internal EnemyAttackReservationModule(IEnemyAttackReservationHost host)
@@ -93,6 +95,8 @@ internal sealed class EnemyAttackReservationModule
         selectedAttackCandidate = null;
         lastAttackReevaluationFrame = -1;
         nextAttackAllowedTime = 0f;
+        contactAt.Clear();
+        hardRecovery = 0f;
         attackingEnemies.Clear();
         committedAttacks.Clear();
         invalidAttackOwners.Clear();
@@ -101,13 +105,14 @@ internal sealed class EnemyAttackReservationModule
     /// <summary>在配对动作结束后推迟全局下一击允许时间。</summary>
     internal void EnforceRecoveryDelay(float currentTime, float recoveryDelay)
     {
-        nextAttackAllowedTime = Mathf.Max(nextAttackAllowedTime, currentTime + recoveryDelay);
+        hardRecovery = Mathf.Max(hardRecovery, currentTime + recoveryDelay);
+        nextAttackAllowedTime = Mathf.Max(nextAttackAllowedTime, hardRecovery);
     }
 
     /// <summary>集中求解当前敌群允许的最大并发攻击人数上限。</summary>
     internal int ResolveConcurrentAttackerLimit(int configuredMaximum)
     {
-        return Mathf.Clamp(configuredMaximum, 1, 2);
+        return Mathf.Clamp(configuredMaximum, 1, 3);
     }
 
     /// <summary>判断候选敌人当前是否同时满足登记存活、交战释放与近战开打基本条件。</summary>
@@ -124,7 +129,12 @@ internal sealed class EnemyAttackReservationModule
             return false;
         }
 
-        return attackingEnemies.Add(enemy);
+        if (!attackingEnemies.Add(enemy))
+        {
+            return false;
+        }
+
+        return true;
     }
 
     /// <summary>核对近身资格、全局间隔、并发人数及当前候选择优条件。</summary>
@@ -142,6 +152,15 @@ internal sealed class EnemyAttackReservationModule
             SelectAttackCandidate();
         }
 
+        if (host.IsPlayerQTERearHelper(enemy))
+        {
+            return true;
+        }
+        if (selectedAttackCandidate == null && attackingEnemies.Count == 1 &&
+            host.PlayerTargetReference != null && CanPairContact(enemy, host.PlayerTargetReference))
+        {
+            return IsReadyAttackCandidate(enemy);
+        }
         return selectedAttackCandidate == enemy;
     }
 
@@ -166,12 +185,34 @@ internal sealed class EnemyAttackReservationModule
             return "抓取优先等待窗口";
         }
 
-        if (Time.time < nextAttackAllowedTime)
+        LeonController player = host.PlayerTargetReference;
+        if (assisting && player != null)
+        {
+            if (!player.RearStrikeReady(enemy))
+            {
+                return "等待角力接触时机";
+            }
+            return null;
+        }
+        bool coordinated = host.MaximumConcurrentAttackersSetting >= 3 && player != null;
+        bool closePair = player != null && host.MaximumConcurrentAttackersSetting >= 2 &&
+            CanPairContact(enemy, player);
+        if (player != null && (player.ReserveRecovery || player.ExecutionWarning))
+        {
+            return "等待反应窗口";
+        }
+        if (player != null && player.RecentlyRecovered && player.playerCamera != null &&
+            !CameraTargetVisibilityUtility.IsTargetVisibleFromCamera(player.playerCamera,
+                enemy.transform, enemy.transform.position + Vector3.up, player.transform, .02f))
+        {
+            return "视野外错峰";
+        }
+        bool adjacent = closePair;
+        if (Time.time < hardRecovery || (Time.time < nextAttackAllowedTime && !adjacent))
         {
             return "全局攻击起手间隔";
         }
 
-        LeonController player = host.PlayerTargetReference;
         if (player != null && player.currentState == LeonState.Staggered && enemy.ArchitectureReadChainsawBridge == null)
         {
             return "等待玩家受击恢复";
@@ -183,6 +224,22 @@ internal sealed class EnemyAttackReservationModule
             return "攻击名额已满";
         }
 
+        if (coordinated || adjacent)
+        {
+            if (adjacent)
+            {
+                return null;
+            }
+            foreach (var actor in attackingEnemies)
+            {
+                if (contactAt.TryGetValue(actor, out float arrival) &&
+                    Mathf.Abs(Time.time + enemy.EstimatedWindup - arrival) < .48f)
+                {
+                    return "等待交错接触";
+                }
+            }
+            return null;
+        }
         foreach (VillagerController attacker in attackingEnemies)
         {
             if (attacker != null)
@@ -204,6 +261,25 @@ internal sealed class EnemyAttackReservationModule
     }
 
     /// <summary>生成供诊断时间线使用的攻击许可描述文案。</summary>
+    private bool CanPairContact(VillagerController candidate, LeonController player)
+    {
+        if (attackingEnemies.Count != 1)
+        {
+            return false;
+        }
+        var first = GetFirstAttacker();
+        if (first == null || first.ArchitectureReadChainsawBridge != null ||
+            candidate.ArchitectureReadChainsawBridge != null || !contactAt.TryGetValue(first, out float expected))
+        {
+            return false;
+        }
+        Vector3 a = Vector3.ProjectOnPlane(first.transform.position - player.transform.position, Vector3.up);
+        Vector3 b = Vector3.ProjectOnPlane(candidate.transform.position - player.transform.position, Vector3.up);
+        return Vector3.Angle(a, b) <= 35f && Vector3.Angle(player.transform.forward, a) <= 60f &&
+            Vector3.Angle(player.transform.forward, b) <= 60f &&
+            Mathf.Abs(Time.time + candidate.EstimatedWindup - expected) <= .12f;
+    }
+
     internal string DescribePermission(VillagerController enemy)
     {
         if (!host.IsCombatUnlockedState)
@@ -347,6 +423,10 @@ internal sealed class EnemyAttackReservationModule
             return false;
         }
 
+        if (enemy.CanStartRangedAttack())
+        {
+            return false;
+        }
         return tacticalView.CanStartStandingAttack() || tacticalView.CanStartCrawlAttack();
     }
 
@@ -359,13 +439,31 @@ internal sealed class EnemyAttackReservationModule
         }
 
         committedAttacks[enemy] = handle;
+        RecordAttackStart(enemy);
+    }
+
+    private void RecordAttackStart(VillagerController enemy)
+    {
         float startInterval = MinimumAttackStartInterval;
         if (enemy.ArchitectureReadChainsawBridge == null)
         {
             startInterval = StandardEnemyStartInterval;
         }
 
-        nextAttackAllowedTime = Time.time + Mathf.Max(startInterval, host.AttackRecoveryDelaySetting);
+        contactAt[enemy] = Time.time + enemy.EstimatedWindup;
+        if (host.MaximumConcurrentAttackersSetting >= 3)
+        {
+            startInterval = .74f;
+            if (attackingEnemies.Count >= 2 && HasConcurrentAttackDirectionSpace(enemy))
+            {
+                startInterval = .6f;
+            }
+            nextAttackAllowedTime = Mathf.Max(hardRecovery, Time.time + startInterval);
+        }
+        else
+        {
+            nextAttackAllowedTime = Time.time + Mathf.Max(startInterval, host.AttackRecoveryDelaySetting);
+        }
         host.RecordTacticsAttackConfirmed(enemy, Time.time);
         selectedAttackCandidate = null;
         if (EnemyCombatTimeline.IsRecord(enemy))
@@ -395,6 +493,7 @@ internal sealed class EnemyAttackReservationModule
             return;
         }
 
+        contactAt.Remove(enemy);
         committedAttacks.Remove(enemy);
         attackingEnemies.Remove(enemy);
     }

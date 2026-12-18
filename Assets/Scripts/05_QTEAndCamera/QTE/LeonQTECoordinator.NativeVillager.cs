@@ -55,6 +55,11 @@ public partial class LeonQTECoordinator
                     break;
                 case "MainGanadoMale":
                 case "MainGanadoArmed":
+                case "P4_Pitchfork":
+                case "P4_Axe":
+                case "P4_Crossbow":
+                case "P4_PlagaChe2":
+                case "P4_PlagaChe3":
                     role = "GanadoMale";
                     break;
                 default:
@@ -139,6 +144,10 @@ public partial class LeonQTECoordinator
             }
             playback = new NativePairPlayback(hold, escape, bite, FrontGrabInputFrame,
                 FrontGrabDamageFrame, FrontGrabSeams);
+            if (TryReadStage("0030", 546, out var fatal))
+            {
+                playback.Fatal = fatal;
+            }
         }
         return playback.HasValidStages;
 

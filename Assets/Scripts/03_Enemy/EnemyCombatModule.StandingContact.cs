@@ -381,6 +381,16 @@ public sealed partial class EnemyCombatModule : IStandingImpactResolver, IStandi
         }
     }
 
+    internal bool TrySweepPitchforkTip(LeonController player, Vector3 previous, Vector3 tip, out Vector3 contact)
+    {
+        StandingMeleeBody body = EnsureStandingMeleeContactModule().GetStandingLeonBody(player, true);
+        const float tipRadius = .12f;
+        var from = new MeleeCapsule(previous, previous, tipRadius);
+        var to = new MeleeCapsule(tip, tip, tipRadius);
+        float earliest = float.PositiveInfinity;
+        return body.Sweep(from, to, 0f, 1f, ref earliest, out contact, out _, out _, out _);
+    }
+
     internal StandingMeleeBody GetStandingAllyBody()
     {
         return EnsureStandingMeleeContactModule().GetStandingAllyBody();
@@ -388,6 +398,11 @@ public sealed partial class EnemyCombatModule : IStandingImpactResolver, IStandi
 
     internal bool CanReachWithStandingPose()
     {
+        if (host.UsesPitchfork || host.IsPhaseFourPlagaActive)
+        {
+            return Player != null && HorizontalSwingDistance(Player) <= StandingAttackStartRange;
+        }
+
         return EnsureStandingMeleeContactModule().CanReachWithStandingPose();
     }
 
@@ -398,7 +413,15 @@ public sealed partial class EnemyCombatModule : IStandingImpactResolver, IStandi
 
     internal float StandingApproachRange
     {
-        get { return EnsureStandingMeleeContactModule().StandingApproachRange; }
+        get
+        {
+            if (host.UsesPitchfork || host.IsPhaseFourPlagaActive)
+            {
+                return StandingAttackStartRange;
+            }
+
+            return EnsureStandingMeleeContactModule().StandingApproachRange;
+        }
     }
 
     private void UpdateStandingMelee(KnifeEnemyAttackProfile profile, AnimatorStateInfo state, LeonController player, KnifeCombatModule knife)

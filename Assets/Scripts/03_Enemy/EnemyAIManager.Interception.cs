@@ -123,8 +123,64 @@ public partial class EnemyAIManager
     private Vector3 previousEscapePosition;
     private Vector3 escapeVelocity;
 
+    // 只采样被实际看见的轨迹，路口重复出现时参考上一圈的去向。
+    private readonly Vector3[] seenRoute = new Vector3[100];
+    private readonly float[] seenAt = new float[100];
+    private int routeCount;
+    private float lastSight;
+    private float nextObservation;
+
+    private bool SampleObservedRoute(Vector3 origin)
+    {
+        foreach (var actor in enemies)
+        {
+            if (actor == null || actor.IsDead || actor.perceptionModule == null ||
+                !actor.perceptionModule.ReadPlayerVisible || !CanEngage(actor))
+            {
+                continue;
+            }
+            lastSight = Time.time;
+            if (Time.time >= nextObservation)
+            {
+                seenRoute[routeCount % seenRoute.Length] = origin;
+                seenAt[routeCount % seenAt.Length] = lastSight;
+                routeCount++;
+                nextObservation = lastSight + .35f;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    private bool TryRecallExit(Vector3 origin, Vector3 direction, out Vector3 exit)
+    {
+        exit = default;
+        int oldest = Mathf.Max(0, routeCount - seenRoute.Length);
+        for (int i = routeCount - 13; i >= oldest; i--)
+        {
+            int key = i % seenRoute.Length;
+            int ahead = (i + 6) % seenRoute.Length;
+            if (Time.time - seenAt[key] > 32f || seenAt[ahead] - seenAt[key] > 3.5f ||
+                (seenRoute[key] - origin).sqrMagnitude > 3.24f)
+            {
+                continue;
+            }
+            Vector3 offset = seenRoute[ahead] - origin;
+            if (Mathf.Abs(offset.y) < .65f && Vector3.Dot(direction, offset) > 3f &&
+                Vector3.Dot(direction, (seenRoute[(i + 1) % seenRoute.Length] - seenRoute[key]).normalized) > .6f)
+            {
+                exit = seenRoute[ahead];
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void ResetEscapeInterception()
     {
+        routeCount = 0;
+        nextObservation = 0f;
+        lastSight = float.NegativeInfinity;
         pendingInterception = null;
         currentInterception = null;
         nextInterceptionPlanAt = 0f;
@@ -175,6 +231,15 @@ public partial class EnemyAIManager
             return;
         }
 
+        if (!SampleObservedRoute(player.transform.position))
+        {
+            pendingInterception = null;
+            if (Time.time > lastSight + 2.4f)
+            {
+                ClearInterceptionPlans();
+            }
+            return;
+        }
         Vector3 velocity = escapeVelocity;
         float speed = velocity.magnitude;
         if (speed < EscapeSpeedThreshold)
@@ -280,6 +345,13 @@ public partial class EnemyAIManager
             playerSpeed = speed,
             graphVersion = NavigationQuery.Version
         };
+
+        if (TryRecallExit(origin, direction, out var predicted) &&
+            FindSideApproaches(astar, start.node.Area, candidate, predicted))
+        {
+            plan = candidate;
+            return true;
+        }
 
         if (TryFindPassageAhead(astar, start, origin, direction, lookAhead, out var passage) &&
             FindSideApproaches(astar, start.node.Area, candidate, passage))
@@ -647,6 +719,11 @@ public partial class EnemyAIManager
             return;
         }
 
+        if (left.enemy != null && right.enemy != null && right.enemy.IsMercenarySpawn &&
+            UnityEngine.Random.value > mercenaryIntercept)
+        {
+            right = default;
+        }
         currentInterception = plan;
         if (left.enemy != null)
         {
@@ -719,7 +796,8 @@ public partial class EnemyAIManager
         point = default;
         LeonController player = PlayerTarget;
         if (currentInterception == null || player == null || enemy == null || NavigationQuery == null ||
-            Time.time - lastPlayerMovementAt > InterceptionStopGrace ||
+            (Time.time - lastPlayerMovementAt > InterceptionStopGrace && Time.time - lastSight < .3f) ||
+            Time.time - lastSight > 2.4f ||
             currentInterception.graphVersion != NavigationQuery.Version)
         {
             return false;
@@ -733,6 +811,10 @@ public partial class EnemyAIManager
             }
 
             point = currentInterception.points[side];
+            if (Time.time - lastSight > .3f)
+            {
+                return true;
+            }
             Vector3 offset = point - player.transform.position;
             return Mathf.Abs(offset.y) <= 0.8f && Vector3.Dot(offset, currentInterception.direction) > 0.55f;
         }

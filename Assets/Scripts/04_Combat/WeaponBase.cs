@@ -35,6 +35,51 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
     public Transform muzzlePoint;
     [Header("命中检测")]
     public LayerMask shotMask;
+    private int mercenaryMagazineSize;
+    private int originalMagazineAmmo;
+
+    public int MagazineCapacity
+    {
+        get
+        {
+            if (mercenaryMagazineSize > 0)
+            {
+                return mercenaryMagazineSize;
+            }
+            if (data == null)
+            {
+                return 0;
+            }
+            return data.magazineSize;
+        }
+    }
+
+    internal void ApplyMercenaryMagazine(int capacity)
+    {
+        if (capacity <= 0 || data == null)
+        {
+            return;
+        }
+        if (mercenaryMagazineSize == 0)
+        {
+            originalMagazineAmmo = currentAmmo;
+        }
+        CancelReload();
+        mercenaryMagazineSize = capacity;
+        runtimeModule.InitializeWeapon(GetInstanceID(), capacity);
+    }
+
+    internal void RestoreStoryMagazine()
+    {
+        if (mercenaryMagazineSize <= 0)
+        {
+            return;
+        }
+        CancelReload();
+        mercenaryMagazineSize = 0;
+        runtimeModule.InitializeWeapon(GetInstanceID(), originalMagazineAmmo);
+    }
+
     public int currentAmmo => runtimeModule.Query(GetInstanceID()).magazine;
     public bool isReloading => runtimeModule.Query(GetInstanceID()).isReload;
 
@@ -62,9 +107,106 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
     /// <summary>Inspector 绑定的视觉模型</summary>
     public GameObject VisualModel => visualModel;
 
+    [SerializeField, Tooltip("与人物换弹动作同步的枪械机构片段，只控制弹匣和枪机外观。")]
+    private AnimationClip reloadMechanism;
+    private bool samplingReloadMechanism;
+
+    internal void SampleReloadMechanism(float progress)
+    {
+        if (reloadMechanism == null || visualModel == null)
+        {
+            return;
+        }
+        reloadMechanism.SampleAnimation(visualModel, Mathf.Clamp01(progress) * reloadMechanism.length);
+        samplingReloadMechanism = true;
+    }
+
+    internal void RestoreReloadMechanism()
+    {
+        if (!samplingReloadMechanism)
+        {
+            return;
+        }
+        SampleReloadMechanism(1f);
+        samplingReloadMechanism = false;
+    }
+
+    private Transform springfieldTriggerContact;
+    private Transform ironSightEye;
+    private Transform ironSightFront;
+    private Transform scopeView;
+    private GameObject[] springfieldScopeMeshes;
+    private Renderer[] springfieldHeldRenderers;
+    private bool springfieldScopedView;
+    private Renderer scopeHousing;
+    internal bool HasScopeHousing => scopeHousing != null;
+
+    internal Transform SpringfieldTriggerContact => springfieldTriggerContact;
+
+    internal void SetSpringfieldScopeMounted(bool mounted)
+    {
+        if (springfieldScopeMeshes == null)
+        {
+            return;
+        }
+
+        foreach (GameObject mesh in springfieldScopeMeshes)
+        {
+            if (mesh != null && mesh.activeSelf != mounted)
+            {
+                mesh.SetActive(mounted);
+            }
+        }
+    }
+
+    internal void SetSpringfieldScopedView(bool scoped)
+    {
+        if (springfieldHeldRenderers == null || springfieldScopedView == scoped)
+        {
+            return;
+        }
+
+        springfieldScopedView = scoped;
+        foreach (Renderer renderer in springfieldHeldRenderers)
+        {
+            if (renderer != null)
+            {
+                renderer.forceRenderingOff = scoped && renderer != scopeHousing;
+            }
+        }
+    }
+
+    internal bool TryGetAdsPose(WeaponAimStyle style, out Pose pose, out Vector3 sightTarget)
+    {
+        pose = default;
+        sightTarget = default;
+        if (style == WeaponAimStyle.ScopeAds && scopeView != null)
+        {
+            pose = new Pose(scopeView.position, Quaternion.LookRotation(scopeView.forward, Vector3.up));
+            sightTarget = scopeView.position + scopeView.forward * 25f;
+            return true;
+        }
+
+        if (style == WeaponAimStyle.IronSightAds && ironSightEye != null && ironSightFront != null)
+        {
+            Vector3 direction = ironSightFront.position - ironSightEye.position;
+            if (direction.sqrMagnitude > 0.0001f)
+            {
+                pose = new Pose(ironSightEye.position, Quaternion.LookRotation(direction, Vector3.up));
+                sightTarget = ironSightFront.position;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>缓存 Inspector 绑定的开火动画控制器</summary>
     private IWeaponFireAnimation _visualFire;
     private IWeaponFireCadenceProvider visualFireCadence;
+    private WeaponAnimatorFireBridge visualFireBridge;
+    private Animator visualFireFallbackAnimator;
+    private float appliedFireAnimSpeed = 1f;
     /// <summary>旧武器查询接口的局部命中通知，保留原基础伤害语义。新的受击表现订阅已结算命中。</summary>
     public event System.Action<HitInfo> OnHit;
     /// <summary>成功开火事件 — 用于驱动本地准心开火扩张等即时反馈</summary>
@@ -116,21 +258,16 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
 
         global::WeaponRuntimeModule callReceiver3 = runtimeModule;
         int argumentValue2 = GetInstanceID();
-        int selectedValue1;
-        if (data != null)
-        {
-            selectedValue1 = data.magazineSize;
-        }
-        else
-        {
-            selectedValue1 = 0;
-        }
-
-        callReceiver3.InitializeWeapon(argumentValue2, selectedValue1);
+        callReceiver3.InitializeWeapon(argumentValue2, MagazineCapacity);
         if (visualFire != null)
         {
             _visualFire = visualFire as IWeaponFireAnimation;
             visualFireCadence = visualFire as IWeaponFireCadenceProvider;
+            visualFireBridge = visualFire as WeaponAnimatorFireBridge;
+            if (visualFireBridge == null)
+            {
+                visualFireFallbackAnimator = visualFire.GetComponentInChildren<Animator>(true);
+            }
         }
 
         if (_visualFire == null && visualFire != null)
@@ -141,6 +278,82 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
         if (weaponAudio == null)
         {
             Debug.LogWarning($"[{name}] weaponAudio 未绑定", this);
+        }
+
+        if (data != null
+            && (data.weaponType == WeaponType.SpringfieldM1903 || data.weaponType == WeaponType.Rifle || data.weaponType == WeaponType.Stingray)
+            && visualModel != null)
+        {
+            Transform modelRoot = visualModel.transform;
+            springfieldTriggerContact = modelRoot.Find("TriggerContact");
+            ironSightEye = modelRoot.Find("IronSightEye");
+            ironSightFront = modelRoot.Find("IronSightFront");
+            scopeView = modelRoot.Find("ScopeView");
+
+            if (data.weaponType == WeaponType.Rifle)
+            {
+                if (ironSightEye == null)
+                {
+                    GameObject eyeGo = new GameObject("IronSightEye");
+                    eyeGo.transform.SetParent(modelRoot, false);
+                    eyeGo.transform.localPosition = new Vector3(0f, 0.168f, -0.06f);
+                    ironSightEye = eyeGo.transform;
+                }
+
+                if (ironSightFront == null)
+                {
+                    GameObject frontGo = new GameObject("IronSightFront");
+                    frontGo.transform.SetParent(modelRoot, false);
+                    frontGo.transform.localPosition = new Vector3(0f, 0.168f, 0.45f);
+                    ironSightFront = frontGo.transform;
+                }
+
+                if (scopeView == null)
+                {
+                    GameObject scopeViewGo = new GameObject("ScopeView");
+                    scopeViewGo.transform.SetParent(modelRoot, false);
+                    scopeViewGo.transform.localPosition = new Vector3(0f, 0.175f, 0.10f);
+                    scopeViewGo.transform.localRotation = Quaternion.identity;
+                    scopeView = scopeViewGo.transform;
+                }
+            }
+
+            var scopeMeshes = new System.Collections.Generic.List<GameObject>();
+            springfieldHeldRenderers = visualModel.GetComponentsInChildren<Renderer>(true);
+            Transform[] allNodes = visualModel.GetComponentsInChildren<Transform>(true);
+            for (int n = 0; n < allNodes.Length; n++)
+            {
+                Transform node = allNodes[n];
+                if (node == null)
+                {
+                    continue;
+                }
+
+                string nodeName = node.name;
+                if (nodeName == "OpticScopeMount"
+                    || nodeName.StartsWith("Group_12_", System.StringComparison.Ordinal)
+                    || nodeName.StartsWith("Group_15_", System.StringComparison.Ordinal))
+                {
+                    scopeMeshes.Add(node.gameObject);
+                    if (data.weaponType == WeaponType.Stingray && node.name == "OpticScopeMount"
+                        && node.TryGetComponent(out SkinnedMeshRenderer part) && part.sharedMesh != null
+                        && part.sharedMesh.name.StartsWith("Group_12_Sub_0", System.StringComparison.Ordinal))
+                    {
+                        scopeHousing = part;
+                    }
+                }
+                else if (nodeName.StartsWith("Group_13_", System.StringComparison.Ordinal)
+                    || nodeName.StartsWith("Group_14_", System.StringComparison.Ordinal))
+                {
+                    node.gameObject.SetActive(false);
+                }
+            }
+
+            springfieldScopeMeshes = scopeMeshes.ToArray();
+            if (data.weaponType == WeaponType.SpringfieldM1903 && weaponAudio != null)
+            {
+                weaponAudio.BindSpatialOrigins(muzzlePoint, springfieldTriggerContact);
+            }
         }
     }
 
@@ -169,6 +382,12 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
         if (visualFireCadence != null)
         {
             interval = Mathf.Max(interval, visualFireCadence.FireInterval);
+        }
+
+        float fireRateScale = DamageResolutionModule.ActiveFireRateMultiplier;
+        if (fireRateScale > 0.01f)
+        {
+            interval = interval / fireRateScale;
         }
 
         return Mathf.Max(0f, interval);
@@ -312,6 +531,7 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
             }
         }
 
+        SyncFireAnimationSpeed(DamageResolutionModule.ActiveFireRateMultiplier);
         global::IWeaponFireAnimation receiverValue10 = _visualFire;
         if (!global::System.Object.ReferenceEquals(receiverValue10, null))
         {
@@ -405,9 +625,11 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
 
             if (weaponAudio != null)
             {
-                foreach (var impact in pelletImpacts.Values)
+                foreach (var entry in pelletImpacts)
                 {
-                    weaponAudio.PlayBulletImpact(impact.head, impact.position);
+                    var impact = entry.Value;
+                    bool mutated = entry.Key != null && entry.Key.IsPhaseFourPlagaActive;
+                    weaponAudio.PlayBulletImpact(impact.head, impact.position, mutated);
                 }
             }
 
@@ -474,6 +696,20 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
                 return true;
             }
 
+            GameArchitecture.IParryableProjectile projectile = candidate.GetComponentInParent<GameArchitecture.IParryableProjectile>();
+            if (projectile != null && projectile.CanBeShotDown)
+            {
+                resolvedHit = hits[i];
+                return true;
+            }
+
+            GameArchitecture.IMercenaryShootableOrb shootableOrb = candidate.GetComponentInParent<GameArchitecture.IMercenaryShootableOrb>();
+            if (shootableOrb != null)
+            {
+                resolvedHit = hits[i];
+                return true;
+            }
+
             if (candidate.isTrigger)
             {
                 continue;
@@ -527,10 +763,29 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
             return;
         }
 
-        // 回退：IDamageable（玩家或其他未使用 Hitbox 的对象）
+        GameArchitecture.IParryableProjectile projectile = hit.collider.GetComponentInParent<GameArchitecture.IParryableProjectile>();
+        if (projectile != null && projectile.CanBeShotDown && projectile.TryShootDown())
+        {
+            global::System.Action<global::HitInfo> hitReceiver = OnHit;
+            if (!global::System.Object.ReferenceEquals(hitReceiver, null))
+            {
+                hitReceiver.Invoke(new HitInfo(HitType.Normal, hit.point, baseDamage));
+            }
+
+            return;
+        }
+
+        // 回退：IDamageable（玩家或其他未使用 Hitbox 的对象）或佣兵能量球
         var d = hit.collider.GetComponentInParent<IDamageable>();
         if (d == null)
         {
+            GameArchitecture.IMercenaryShootableOrb orbTarget = hit.collider.GetComponentInParent<GameArchitecture.IMercenaryShootableOrb>();
+            if (orbTarget != null)
+            {
+                orbTarget.TriggerOrbShatterFromShot();
+                return;
+            }
+
             PlayChapterOneSurfaceImpact(hit);
             return;
         }
@@ -554,7 +809,8 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
         float criticalMultiplier = 1f;
         bool pistolCritical = hasBodyPartHitbox && baseDamage > 0f
             && TryRollPistolCritical(target, bodyPart, out criticalMultiplier);
-        float requestedDamage = baseDamage * criticalMultiplier;
+        float tunedDamage = DamageResolutionModule.ResolveFirearmBaseDamage(target, data.weaponType, baseDamage);
+        float requestedDamage = tunedDamage * criticalMultiplier;
 
         var identity = new GameArchitecture.ObjectIdentity(GetInstanceID(), weaponLeaseVersion);
         var context = new GameArchitecture.RequestContext("武器命中", identity, target.actionCoordinator.Identity, shootId);
@@ -574,14 +830,15 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
                 reactionShots.TryGetValue(target, out shot);
             }
 
+            shot.weaponType = data.weaponType;
             shot.pistol = data.weaponType == WeaponType.Pistol;
             var blood = ChapterOneEffect.HandgunBlood;
-            if (data.weaponType == WeaponType.Shotgun)
+            if (data.weaponType == WeaponType.Shotgun || data.weaponType == WeaponType.RiotGun)
             {
                 blood = ChapterOneEffect.ShotgunBlood;
                 shot.shotgun = true;
             }
-            else if (data.weaponType == WeaponType.Rifle)
+            else if (data.weaponType == WeaponType.Rifle || data.weaponType == WeaponType.SpringfieldM1903 || data.weaponType == WeaponType.Stingray)
             {
                 blood = ChapterOneEffect.RifleBlood;
             }
@@ -614,7 +871,7 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
             if (deferredBlood && result.Committed && result.ActualDeductHealth > 0f)
             {
                 RecordPelletBlood(target, position, normal, bodyPart);
-                if (data.weaponType == WeaponType.Shotgun)
+                if (data.weaponType == WeaponType.Shotgun || data.weaponType == WeaponType.RiotGun)
                 {
                     terminalHits.TryGetValue(target, out var terminal);
                     terminal.Record(bodyPart, result.ActualDeductHealth, position, target.IsDead);
@@ -654,7 +911,7 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
         }
         else if (result.ActualDeductHealth > 0f)
         {
-            weaponAudio.PlayBulletImpact(head, position);
+            weaponAudio.PlayBulletImpact(head, position, target != null && target.IsPhaseFourPlagaActive);
         }
     }
 
@@ -756,7 +1013,12 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
         }
 
         pendingCompleteCompatibleTransaction = compatibleReloadTransaction;
-        compatibleReloadDeadline = Time.time + Mathf.Max(0f, data.reloadTime);
+        float reloadScale = DamageResolutionModule.ActiveReloadSpeedMultiplier;
+        if (reloadScale <= 0.01f)
+        {
+            reloadScale = 1f;
+        }
+        compatibleReloadDeadline = Time.time + Mathf.Max(0f, data.reloadTime) / reloadScale;
     }
 
     protected virtual void FinishReload()
@@ -767,7 +1029,7 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
             return;
         }
 
-        CommitReload(pendingCompleteCompatibleTransaction, data.magazineSize, false, null);
+        CommitReload(pendingCompleteCompatibleTransaction, MagazineCapacity, false, null);
         pendingCompleteCompatibleTransaction = -1;
     }
 
@@ -790,7 +1052,7 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
 
     public bool BeginReload(int transaction)
     {
-        return data != null && runtimeModule.BeginReload(GetInstanceID(), data.magazineSize, transaction);
+        return data != null && runtimeModule.BeginReload(GetInstanceID(), MagazineCapacity, transaction);
     }
 
     public int CommitReload(int transaction, int reserveAmmo, bool singleShot, System.Action<int> deductReserveAmmo)
@@ -801,7 +1063,7 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
         }
         else
         {
-            return runtimeModule.CommitReload(GetInstanceID(), data.magazineSize, transaction, reserveAmmo, singleShot, deductReserveAmmo);
+            return runtimeModule.CommitReload(GetInstanceID(), MagazineCapacity, transaction, reserveAmmo, singleShot, deductReserveAmmo);
         }
     }
 
@@ -814,7 +1076,7 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
 
     public bool CanReload()
     {
-        return data != null && currentAmmo < data.magazineSize && !isReloading;
+        return data != null && currentAmmo < MagazineCapacity && !isReloading;
     }
 
     private void OnEnable()
@@ -822,8 +1084,30 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
         weaponLeaseVersion++;
     }
 
+    private void SyncFireAnimationSpeed(float speedMultiplier)
+    {
+        float clamped = Mathf.Max(0.1f, speedMultiplier);
+        if (visualFireBridge != null)
+        {
+            visualFireBridge.SetFireAnimationSpeed(clamped);
+            appliedFireAnimSpeed = clamped;
+            return;
+        }
+
+        if (visualFireFallbackAnimator != null)
+        {
+            if (!Mathf.Approximately(visualFireFallbackAnimator.speed, clamped))
+            {
+                visualFireFallbackAnimator.speed = clamped;
+            }
+            appliedFireAnimSpeed = clamped;
+        }
+    }
+
     private void OnDisable()
     {
+        SyncFireAnimationSpeed(1f);
+        RestoreReloadMechanism();
         pendingMuzzleFlashes = 0;
         CancelChapterOnePumpCase();
         CancelReload();
@@ -831,6 +1115,12 @@ public partial class WeaponBase : MonoBehaviour, ICrosshairDataProvider
 
     void Update()
     {
+        float targetAnimSpeed = DamageResolutionModule.ActiveFireRateMultiplier;
+        if (!Mathf.Approximately(appliedFireAnimSpeed, targetAnimSpeed))
+        {
+            SyncFireAnimationSpeed(targetAnimSpeed);
+        }
+
         if (Time.time >= compatibleReloadDeadline)
         {
             compatibleReloadDeadline = float.PositiveInfinity;

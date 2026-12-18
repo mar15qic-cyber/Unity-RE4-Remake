@@ -13,7 +13,10 @@ public partial class VillagerController
         {
             return;
         }
-        ClearPursuitIngress();
+        if (DoorwayTraversal != null)
+        {
+            DoorwayTraversal.ClearIngress();
+        }
         if (specialTraversal != null)
         {
             specialTraversal.CancelPendingSiegeDetour();

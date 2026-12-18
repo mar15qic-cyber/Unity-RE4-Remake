@@ -158,6 +158,7 @@ GameObject:
   - component: {fileID: 3943651118941166601}
   - component: {fileID: 8582700044111095469}
   - component: {fileID: 7781170345346124189}
+  - component: {fileID: 3452057839301224943}
   m_Layer: 8
   m_Name: ChainsawManEnemy
   m_TagString: Untagged
@@ -333,6 +334,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0d04f1ac2dc5ff745b877c601ea8aec5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  doorwayTraversal: {fileID: 3452057839301224943}
   maxHealth: 300
   attackDamage: 70
   attackCooldown: 1.65
@@ -416,12 +418,6 @@ MonoBehaviour:
   crawlDirectionTurnRate: 140
   actionSafetyTimeout: 4.5
   standUpStabilizationDuration: 0.18
-  enableAIDoorOpening: 1
-  doorOpenProbeDistance: 1.15
-  doorOpenProbeRadius: 1.35
-  doorOpenProbeAngle: 115
-  doorOpenProbeInterval: 0.35
-  pursuitIngressReleaseDepth: 0.42
   sightAngle: 110
   closeAwarenessRange: 2
   awarenessBuildDuration: 0.45
@@ -478,7 +474,6 @@ MonoBehaviour:
   enableMovementDiagnostic: 0
   diagnosticEnemyNumber: 0
   diagnosticWave: 0
-  door03TraversalRoute: {fileID: 0}
 --- !u!114 &1003211278058430436
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -747,6 +742,8 @@ MonoBehaviour:
     sourceOrigin: {x: 0, y: 0, z: 0}
     sourceRight: {x: 0, y: 0, z: 0}
     villagerRole: 
+  unarmedWindowCross: {fileID: 0}
+  unarmedWindowLand: {fileID: 0}
   controller: {fileID: 0}
   agent: {fileID: 0}
   animator: {fileID: 0}
@@ -797,6 +794,8 @@ MonoBehaviour:
   headBodyTechniqueThreshold: 30
   legBodyTechniqueThreshold: 16
   nativeCombatProfile: {fileID: 0}
+  nativeNearFrontGrabMaxDistance: 1.6
+  salvadorFaceDownRiseClip: {fileID: 0}
   host: {fileID: 5211089077014258653}
   knifeAttackConfiguration:
   - canParry: 0
@@ -842,6 +841,12 @@ MonoBehaviour:
     sourceClip: {fileID: 0}
     contactSegments: []
   standingWeaponAttackProfiles: []
+  sawmanKneelThreshold: 64
+  sawmanLegKneelContributionMultiplier: 1.75
+  sawmanHeadKneelContributionMultiplier: 0.54
+  sawmanBodyKneelContributionMultiplier: 0.45
+  sawmanSingleLegShotKneelDamage: 28
+  sawmanLegAccumulatedKneelDamage: 38
   standingWeaponAttackStartRange: 0
 --- !u!114 &6231880020668929222
 MonoBehaviour:
@@ -929,6 +934,26 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   animator: {fileID: 7218163131371508678}
+--- !u!114 &3452057839301224943
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 327183277148397074}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6504a40362bf44ef9912a9291fffe88d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  hostBehaviour: {fileID: 5211089077014258653}
+  houseThreeRoute: {fileID: 0}
+  enableAIDoorOpening: 1
+  doorOpenProbeDistance: 1.15
+  doorOpenProbeRadius: 1.35
+  doorOpenProbeAngle: 115
+  doorOpenProbeInterval: 0.35
+  pursuitIngressReleaseDepth: 0.42
 --- !u!1 &356944151065195644
 GameObject:
   m_ObjectHideFlags: 0

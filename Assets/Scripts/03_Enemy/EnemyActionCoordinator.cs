@@ -353,7 +353,14 @@ public sealed partial class EnemyActionCoordinator : MonoBehaviour
         StopAndClearMovement();
         AnimationPresenter.SetBoolean(HashSearchMode, true);
         AnimationPresenter.SetFloatValue(HashIdleBlend, UnityEngine.Random.Range(0f, 1f));
-        AnimationPresenter.SetIntegerValue(HashTurnDir, GetPatrolTurnDirection(signedTurnAngle));
+        if (host.UsesNativeStandingStride)
+        {
+            AnimationPresenter.SetIntegerValue(HashTurnDir, 0);
+        }
+        else
+        {
+            AnimationPresenter.SetIntegerValue(HashTurnDir, GetPatrolTurnDirection(signedTurnAngle));
+        }
     }
 
     internal void ReleaseStationaryPatrolTurn()
@@ -363,6 +370,11 @@ public sealed partial class EnemyActionCoordinator : MonoBehaviour
 
     internal void UpdateStationaryPatrolFacing(Quaternion targetRotation)
     {
+        if (host.ArchitectureInvokeTryHandleNativePatrolTurn(targetRotation))
+        {
+            return;
+        }
+
         host.motionExecutor.CommitNormalOrientation(Quaternion.RotateTowards(transform.rotation, targetRotation, stationaryPatrolTurnSpeed * Time.deltaTime));
     }
 
@@ -537,6 +549,7 @@ public sealed partial class EnemyActionCoordinator : MonoBehaviour
             return;
         }
 
+        host.InterruptDedicatedWeaponPose(true);
         CombatModule.PrepareNativeDeathPresentation();
         CombatModule.CancelNativeCombat(false);
         // 复起待机和走跑也有独立输出，即使没有正在执行的倒地事务也要移交给死亡动画。
@@ -727,6 +740,17 @@ public sealed partial class EnemyActionCoordinator : MonoBehaviour
         {
             host.motionExecutor.Authorize(host.CurrentMovementMode, CurrentHandle);
         }
+    }
+
+    internal ActionHandle IssuePhaseFourHandle()
+    {
+        RegisterAction();
+        return CurrentHandle;
+    }
+
+    internal void InvalidateCurrentHandleForPhaseFour()
+    {
+        CurrentHandle = new ActionHandle(Identity, ++actionId);
     }
 
     public bool CallbackValid(ActionHandle handle)

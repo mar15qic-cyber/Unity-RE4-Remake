@@ -18,6 +18,9 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
     public AudioGlobalSettings settings;
     [Tooltip("音频事件库资产")]
     public AudioLibrary library;
+    [Tooltip("开启后在控制台输出音频预热调试日志")]
+    [SerializeField]
+    private bool enableDebugLog;
 #endregion
 #region ===== 内部音源 =====
     private AudioSource bgmSource;
@@ -43,6 +46,67 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
     private readonly List<AudioSource> registeredExternalSources = new List<AudioSource>();
     private readonly List<AudioSource> pausedExternalSources = new List<AudioSource>();
     private Scene mainAudioScene;
+    private readonly Dictionary<AudioEventData, AudioClip> lastSuccessfulClips = new Dictionary<AudioEventData, AudioClip>();
+    private readonly Dictionary<string, AudioEventData> contactEvents = new Dictionary<string, AudioEventData>();
+
+    internal AudioEventData FindContactEvent(string key)
+    {
+        if (!contactEvents.TryGetValue(key, out AudioEventData sound))
+        {
+            sound = Resources.Load<AudioEventData>("VillageContact/" + key);
+            contactEvents.Add(key, sound);
+        }
+        return sound;
+    }
+
+    internal bool PlayContact(string key, Vector3 position, float volume = 1f)
+    {
+        if (IsAudioPaused)
+        {
+            return false;
+        }
+        AudioEventData sound = FindContactEvent(key);
+        if (sound == null)
+        {
+            return false;
+        }
+        return Play3D(sound, position, volume).IsValid;
+    }
+
+    internal bool PlayMeleeContact(string kind, bool head, string severity, Vector3 point)
+    {
+        string region = "Body";
+        if (head)
+        {
+            region = "Head";
+        }
+        string key = kind + region + severity;
+        bool main = PlayContact(key, point);
+        bool layer = PlayContact(key + "Contact", point, 0.8f);
+        return main || layer;
+    }
+
+    internal bool PlayBodyGround(Transform actor, bool followUp, LayerMask mask)
+    {
+        if (IsAudioPaused || !FootstepSurface.TryFindGround(actor, 0.9f, mask, out RaycastHit hit))
+        {
+            return false;
+        }
+        SurfaceType surface = FootstepSurface.Resolve(hit);
+        if (surface == SurfaceType.Default)
+        {
+            surface = SurfaceType.Mud;
+        }
+        if (followUp)
+        {
+            return PlayContact("LandRoll" + surface, hit.point, 0.65f);
+        }
+        else
+        {
+            return PlayContact("LandHeavy" + surface, hit.point);
+        }
+    }
+
 #endregion
 #region ===== 句柄系统 =====
     private static int nextHandleId = 1;
@@ -363,7 +427,7 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
             }
         }
 
-        if (preloaded > 0)
+        if (enableDebugLog && preloaded > 0)
         {
             Debug.Log($"[音频] 武器音效预热完成，已发起 {preloaded} 个片段的加载请求。");
         }
@@ -504,7 +568,8 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
             return default;
         }
 
-        AudioClip clip = eventData.SelectClip();
+        lastSuccessfulClips.TryGetValue(eventData, out AudioClip previousClip);
+        AudioClip clip = eventData.SelectClip(previousClip);
         if (clip == null)
         {
             WarnMissing(eventData.name, eventData);
@@ -534,6 +599,10 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
         ps.source.loop = eventData.loop;
         ps.source.Play();
         eventData.OnPlayStarted();
+        if (eventData.avoidImmediateRepeat)
+        {
+            lastSuccessfulClips[eventData] = clip;
+        }
         if (!eventData.loop)
         {
             float duration = clip.length / Mathf.Max(0.01f, Mathf.Abs(pitch));
@@ -561,6 +630,22 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
     /// </summary>
     public AudioPlayHandle Play3D(AudioEventData eventData, Vector3 position, float volumeMultiplier)
     {
+        AudioPlayHandle handle = PlaySpatialClip(eventData, position, volumeMultiplier);
+        if (handle.IsValid && eventData.contactLayers != null)
+        {
+            foreach (AudioEventData layer in eventData.contactLayers)
+            {
+                if (layer != null && layer != eventData)
+                {
+                    PlaySpatialClip(layer, position, volumeMultiplier);
+                }
+            }
+        }
+        return handle;
+    }
+
+    private AudioPlayHandle PlaySpatialClip(AudioEventData eventData, Vector3 position, float volumeMultiplier)
+    {
         if (eventData == null || pool3D == null)
         {
             return default;
@@ -576,7 +661,8 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
             return default;
         }
 
-        AudioClip clip = eventData.SelectClip();
+        lastSuccessfulClips.TryGetValue(eventData, out AudioClip previousClip);
+        AudioClip clip = eventData.SelectClip(previousClip);
         if (clip == null)
         {
             WarnMissing(eventData.name, eventData);
@@ -602,7 +688,7 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
         ps.source.pitch = pitch;
         ps.source.priority = eventData.priority;
         ps.source.loop = eventData.loop;
-        ps.source.spatialBlend = 1f;
+        ps.source.spatialBlend = ResolveEventSpatialBlend(eventData, clip, position);
         ps.source.minDistance = eventData.minDistance;
         ps.source.maxDistance = eventData.maxDistance;
         ps.source.rolloffMode = eventData.rolloffMode;
@@ -610,6 +696,10 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
         ps.source.spread = 0f;
         ps.source.Play();
         eventData.OnPlayStarted();
+        if (eventData.avoidImmediateRepeat)
+        {
+            lastSuccessfulClips[eventData] = clip;
+        }
         if (!eventData.loop)
         {
             float duration = clip.length / Mathf.Max(0.01f, Mathf.Abs(pitch));
@@ -643,6 +733,24 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
     /// <summary>
     /// 通过事件名称播放三维音效（从事件库查找）
     /// </summary>
+    private static float ResolveEventSpatialBlend(AudioEventData eventData, AudioClip clip, Vector3 position)
+    {
+        if (eventData.stereoNearDistance <= 0f || clip.channels < 2)
+        {
+            return 1f;
+        }
+
+        Camera listenerCamera = Camera.main;
+        if (listenerCamera == null)
+        {
+            return 1f;
+        }
+
+        float distance = Vector3.Distance(listenerCamera.transform.position, position);
+        float farBlend = Mathf.InverseLerp(eventData.minDistance, eventData.stereoNearDistance, distance);
+        return Mathf.Lerp(0.42f, 1f, farBlend);
+    }
+
     public AudioPlayHandle Play3D(string eventName, Vector3 position)
     {
         if (library == null)
@@ -1144,6 +1252,8 @@ public class AudioManager : Singleton<AudioManager>, IAudioVolumeService, IManua
     {
         if (mode == LoadSceneMode.Single)
         {
+            lastSuccessfulClips.Clear();
+            contactEvents.Clear();
             mainAudioScene = scene;
         }
     }

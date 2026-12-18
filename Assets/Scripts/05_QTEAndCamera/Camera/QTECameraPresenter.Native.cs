@@ -108,6 +108,10 @@ public sealed partial class QTECameraPresenter
     private bool TryStartNativeCameraSession(int sessionId)
     {
         var tracks = nativeTracks;
+        if (coordinator.IsJawCapture)
+        {
+            tracks = coordinator.JawCameraTracks;
+        }
         if (tracks == null && coordinator.config != null)
         {
             tracks = coordinator.config.nativeCameras;
@@ -368,10 +372,19 @@ public sealed partial class QTECameraPresenter
         }
 
         qteObstructedSince = -1f;
-        if (!active && (resultCameraReleased || coordinator != null && (coordinator.CurrentPhase == QTEPhase.SuccessResult
-            || coordinator.CurrentPhase == QTEPhase.FailureResult || coordinator.CurrentPhase == QTEPhase.Exiting)))
+        // 吞头在捕获时保留玩家视角，确定结果后才首次播放对应的原生机位。
+        if (!active && resultCameraReleased)
         {
             return false;
+        }
+        if (!active && coordinator != null)
+        {
+            QTEPhase phase = coordinator.CurrentPhase;
+            bool result = phase == QTEPhase.SuccessResult || phase == QTEPhase.FailureResult;
+            if (phase == QTEPhase.Exiting || (result && sessionContext.kind != QTEKind.PlagaSwallow))
+            {
+                return false;
+            }
         }
         if (!active && qteNeedsStableClearance)
         {

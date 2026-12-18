@@ -318,6 +318,15 @@ public partial class LeonInputBridge
             else if (kind == GameplayIntentKind.Interact)
             {
                 intent.target = qteCoordinator.ReadInteractionInput();
+                // 收势期间没有绑定到反击目标时，不把本次输入留给稍后靠近的另一名敌人。
+                if (combat.knifeModule != null && combat.knifeModule.PerfectParryTargetAction.Valid)
+                {
+                    if (!intent.target.IsValid || intent.target.Kind != InteractionPromptKind.BodyTechnique
+                        || !combat.knifeModule.MatchesPerfectTarget(intent.target.Action))
+                    {
+                        return;
+                    }
+                }
                 if (!intent.target.IsValid)
                 {
                     intent.target = qteCoordinator.ReadFinisherInput(recovering);
@@ -415,7 +424,7 @@ public partial class LeonInputBridge
                     continue;
                 }
 
-                bool pendingBody = intent.target.Kind == InteractionPromptKind.BodyTechnique && !intent.target.CanExecute;
+                bool pendingBody = intent.target.Kind == InteractionPromptKind.BodyTechnique;
                 bool activePickupBound = intent.pickupTransactionId != 0
                     && actions != null
                     && actions.IsItemPickupActive
@@ -471,8 +480,17 @@ public partial class LeonInputBridge
 
     private bool CanKeepBodyIntent(InteractionPromptSnapshot target)
     {
-        return target.IsValid && target.Target is VillagerQTEParticipant participant
-            && participant.TryReadPendingBodyTechnique(controller, out int currentTechnique)
+        if (!target.IsValid || !(target.Target is VillagerQTEParticipant participant))
+        {
+            return false;
+        }
+
+        if (participant.TryReadPendingBodyTechnique(controller, out int currentTechnique))
+        {
+            return currentTechnique == target.Technique;
+        }
+
+        return target.CanExecute && participant.CanStartBodyTechnique(controller, out currentTechnique, out _)
             && currentTechnique == target.Technique;
     }
 

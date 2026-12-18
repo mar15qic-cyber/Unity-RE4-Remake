@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: RiotGun_shellDropEvent
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: c8583e5fdf6ad9a4eb79e11e2d3593d3, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 61e2084cd6e35694ebadc3038c43f2d5, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: acebd4e433bb2034f9279af785b59045, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: d203b925180dff24dad4557c986a9dba, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: e9a05e29a5444ff488271aaeecbb8132, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: d741bf0ae6dd4bd4faebd5a68fdab3bf, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 3ec6f9143cf07f6428cc8037f0125d4a, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: e387205d01ca927489186e4a42e272a9, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.22
+  volumeRange: {x: 0.95, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1
+  maxDistance: 18
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 4
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

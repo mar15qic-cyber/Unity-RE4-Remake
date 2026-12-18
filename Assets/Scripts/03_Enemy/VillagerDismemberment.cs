@@ -91,7 +91,7 @@ public sealed class VillagerDismemberment : MonoBehaviour
     private static void Present(VillagerController target, HitboxType part, Vector3 hit, Vector3 shooter,
         ChapterOneEffect separationBurst)
     {
-        if (target == null || !target.IsDead)
+        if (target == null || !target.IsDead || target.IsPhaseFourDismembermentSuppressed)
         {
             return;
         }

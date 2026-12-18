@@ -50,7 +50,11 @@ namespace EnemyBehaviorTasks
                 return;
             }
 
-            Controller.actionCoordinator.RequestAction(GameArchitecture.ActionKind.HitReaction, GetType().Name);
+            // 小刀接触已经同步提交受击，行为树只接管等待，避免再次签发动作并重播。
+            if (!Controller.combatModule.HasActiveWhipParryReaction)
+            {
+                Controller.actionCoordinator.RequestAction(GameArchitecture.ActionKind.HitReaction, GetType().Name);
+            }
             deadline = Time.time + Controller.actionSafetyTimeout;
         }
 
@@ -276,6 +280,11 @@ namespace EnemyBehaviorTasks
             }
 
             deadline = Time.time + Controller.actionSafetyTimeout;
+            if (Controller.HasActiveJaws && Controller.IsPhaseFourMeleeAttackActive)
+            {
+                // 0200 起手、一次 0201 循环及 0202 收势最长 500 源帧。
+                deadline = Mathf.Max(deadline, Time.time + 500f / 60f);
+            }
             bufferDeadline = deadline + 0.25f;
         }
 
@@ -1379,6 +1388,156 @@ namespace EnemyBehaviorTasks
             Controller.actionCoordinator.RequestStopMovement();
             Controller.ClearActionParameters();
             return TaskStatus.Success;
+        }
+    }
+
+    /// <summary>Phase 4B 远程薄壳：驱动远程敌人寻位至具备视线的有效射程点。</summary>
+    [TaskCategory("敌人智能/动作")]
+    [TaskDescription("移动到具备视线的远程有利攻击位置。")]
+    public class ExecuteMoveToRangedVantagePoint : EnemyTaskBase
+    {
+        public override void OnStart()
+        {
+            DiagTaskStart();
+        }
+
+        public override TaskStatus OnUpdate()
+        {
+            if (!ComponentsReady || !Controller.CanRunRangedTask())
+            {
+                return TaskStatus.Failure;
+            }
+
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = Controller.PhaseFourRangedHost;
+            if (rangedHost == null)
+            {
+                return TaskStatus.Failure;
+            }
+
+            if (rangedHost.TickMoveToRangedVantagePoint())
+            {
+                return TaskStatus.Success;
+            }
+
+            return TaskStatus.Running;
+        }
+
+        public override void OnEnd()
+        {
+            DiagTaskEnd();
+            if (ComponentsReady)
+            {
+                Controller.StopRangedMove();
+            }
+        }
+    }
+
+    /// <summary>Phase 4B 远程薄壳：委托远程宿主完成腰间补拔或弩机上弦装填。</summary>
+    [TaskCategory("敌人智能/动作")]
+    [TaskDescription("执行远程武器的装填或腰间补拔。")]
+    public class ExecuteRangedReload : EnemyTaskBase
+    {
+        public override void OnStart()
+        {
+            DiagTaskStart();
+        }
+
+        public override TaskStatus OnUpdate()
+        {
+            if (!ComponentsReady || !Controller.CanRunRangedTask())
+            {
+                return TaskStatus.Failure;
+            }
+
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = Controller.PhaseFourRangedHost;
+            if (rangedHost == null)
+            {
+                return TaskStatus.Failure;
+            }
+
+            if (rangedHost.TickRangedReload())
+            {
+                return TaskStatus.Success;
+            }
+
+            return TaskStatus.Running;
+        }
+
+        public override void OnEnd()
+        {
+            DiagTaskEnd();
+        }
+    }
+
+    /// <summary>Phase 4B 远程薄壳：预约敌群远程名额并执行瞄准与发射。</summary>
+    [TaskCategory("敌人智能/动作")]
+    [TaskDescription("占用攻击名额并完成远程瞄准与发射。")]
+    public class ExecuteRangedAimAndFire : EnemyTaskBase
+    {
+        private bool reservationHeld;
+
+        public override void OnStart()
+        {
+            DiagTaskStart();
+            reservationHeld = false;
+            if (!ComponentsReady)
+            {
+                return;
+            }
+
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = Controller.PhaseFourRangedHost;
+            if (rangedHost != null && Controller.CanStartRangedAttack())
+            {
+                Controller.StopRangedMove();
+                reservationHeld = rangedHost.TryReserveRangedAttack();
+            }
+        }
+
+        public override TaskStatus OnUpdate()
+        {
+            if (!ComponentsReady || !Controller.CanRunRangedTask())
+            {
+                return TaskStatus.Failure;
+            }
+
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = Controller.PhaseFourRangedHost;
+            if (rangedHost == null || Controller.IsQTEControlled || Controller.IsNavigationTraversalProtected)
+            {
+                return TaskStatus.Failure;
+            }
+
+            if (!reservationHeld)
+            {
+                if (!Controller.CanStartRangedAttack())
+                {
+                    return TaskStatus.Failure;
+                }
+
+                // 等待错峰名额时保持射程，避免跌回普通追击分支一路贴脸。
+                reservationHeld = rangedHost.TryReserveRangedAttack();
+                if (!reservationHeld)
+                {
+                    return TaskStatus.Running;
+                }
+            }
+
+            if (rangedHost.TickRangedAimAndFire())
+            {
+                return TaskStatus.Success;
+            }
+
+            return TaskStatus.Running;
+        }
+
+        public override void OnEnd()
+        {
+            DiagTaskEnd();
+            if (ComponentsReady && reservationHeld && Controller.PhaseFourRangedHost != null)
+            {
+                Controller.PhaseFourRangedHost.ReleaseRangedAttackReservation();
+            }
+
+            reservationHeld = false;
         }
     }
 }

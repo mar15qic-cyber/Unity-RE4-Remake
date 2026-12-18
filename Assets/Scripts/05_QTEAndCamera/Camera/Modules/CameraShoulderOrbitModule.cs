@@ -109,7 +109,7 @@ public sealed class CameraShoulderOrbitModule
         }
 
         bool supportedWeapon = controller.currentWeapon == WeaponType.Pistol
-            || controller.currentWeapon == WeaponType.Shotgun
+            || controller.currentWeapon is WeaponType.Shotgun or WeaponType.RiotGun
             || controller.currentWeapon == WeaponType.Rifle;
         if (!supportedWeapon)
         {
@@ -209,9 +209,7 @@ public sealed class CameraShoulderOrbitModule
         else if (controller != null
             && isAiming
             && !controller.IsolateObserveCameraSteering
-            && (UsesPistolShoulder(controller, activeProfile)
-                || (controller.currentWeapon == WeaponType.Rifle
-                    && (activeProfile == null || activeProfile.allowAim))))
+            && UsesPistolShoulder(controller, activeProfile))
         {
             targetPistolFraming = 1f;
         }
@@ -412,7 +410,9 @@ public sealed class CameraShoulderOrbitModule
                 knifeFramingWeight);
         }
 
-        bool isLongGun = controller.currentWeapon == WeaponType.Shotgun || controller.currentWeapon == WeaponType.Rifle;
+        bool isLongGun = controller.currentWeapon is WeaponType.Shotgun or WeaponType.RiotGun
+            || controller.currentWeapon == WeaponType.Rifle
+            || controller.currentWeapon == WeaponType.SpringfieldM1903;
         Vector3 earLevelAnchor = Vector3.Lerp(shoulders, framingHead.position, 0.52f);
         Vector3 torsoAxisAnchor = new Vector3(stableTorso.x, earLevelAnchor.y, stableTorso.z);
         Vector3 gunPosition = SolveOverShoulderAimPosition(

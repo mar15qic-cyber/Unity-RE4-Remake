@@ -233,6 +233,17 @@ internal sealed class EnemyRevivalModule
         return true;
     }
 
+    internal bool InterruptReviving(long revision)
+    {
+        var health = owner.HealthModuleForModule;
+        if (health == null || !health.InterruptReviving(revision))
+        {
+            return false;
+        }
+        activeLifeRevision = health.LifeRevision;
+        return true;
+    }
+
     internal void BeginNativeRevivalWait()
     {
         NativeEnemyCombatProfile profile = owner.NativeCombatProfile;
@@ -263,7 +274,7 @@ internal sealed class EnemyRevivalModule
         }
     }
 
-    internal bool TryCompleteRevival(float maxHealth)
+    internal bool TryCompleteRevival()
     {
         NativeEnemyCombatProfile profile = owner.NativeCombatProfile;
         CharacterHealthModule healthModule = owner.HealthModuleForModule;
@@ -272,8 +283,8 @@ internal sealed class EnemyRevivalModule
             return false;
         }
 
-        float revivedHealth = Mathf.Max(profile.revivalContinuationHealth, maxHealth * 1.65f);
-        if (!healthModule.CompleteRevival(activeLifeRevision, revivedHealth))
+        // 濒死入口已给出延续生命，保留倒地期间的实际扣血。
+        if (!healthModule.CompleteRevival(activeLifeRevision, healthModule.CurrentHealth))
         {
             return false;
         }

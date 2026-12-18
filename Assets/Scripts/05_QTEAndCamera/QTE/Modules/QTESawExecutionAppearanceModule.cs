@@ -23,6 +23,34 @@ internal sealed class QTESawExecutionAppearanceModule
         this.owner = owner;
     }
 
+    // 背抱会话已经在真实接触时判定致死，沿用已有外观资源和收尾。
+    internal void PresentRearResult(int session, float elapsed)
+    {
+        if (appearanceSession != session)
+        {
+            Clear();
+            appearanceSession = session;
+            cutHips = owner.GetPlayerBoneForModule(HumanBodyBones.Hips);
+            cutHead = owner.GetPlayerBoneForModule(HumanBodyBones.Head);
+            cutLeftArm = owner.GetPlayerBoneForModule(HumanBodyBones.LeftUpperArm);
+            cutRightArm = owner.GetPlayerBoneForModule(HumanBodyBones.RightUpperArm);
+            var bank = ExecutionGeometry.Load();
+            if (bank == null || cutHips == null || cutHead == null)
+            {
+                return;
+            }
+            var appearance = new ExecutionAppearance();
+            if (appearance.Apply(owner.transform, bank.leon, bank.interior, true))
+            {
+                sawAppearance = appearance;
+            }
+        }
+        if (sawAppearance != null)
+        {
+            UpdateCutPose(Mathf.Lerp(367f, 509f, elapsed / 2.37f));
+        }
+    }
+
     internal void TickAppearance(
         QTEKind activeKind,
         QTEPhase phase,

@@ -269,6 +269,10 @@ public sealed partial class QTECameraPresenter : MonoBehaviour
     private void HandleSessionStarted(int sessionId, QTEKind kind)
     {
         ReleaseCamera();
+        if (kind == QTEKind.PlagaSwallow)
+        {
+            return;
+        }
         if (kind == QTEKind.KnifeAssassination)
         {
             StartAssassinationCamera(sessionId);
@@ -344,6 +348,12 @@ public sealed partial class QTECameraPresenter : MonoBehaviour
 
     private void HandlePhaseChanged(int sessionId, QTEPhase phase)
     {
+        if (coordinator != null && coordinator.IsJawCapture && coordinator.CurrentSessionId == sessionId
+            && (phase == QTEPhase.SuccessResult || phase == QTEPhase.FailureResult))
+        {
+            TryStartNativeCameraSession(sessionId);
+            return;
+        }
         if (sessionId == 0 || sessionId != activeSessionId)
         {
             return;

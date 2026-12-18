@@ -87,6 +87,28 @@ public class WeaponAnimatorFireBridge : MonoBehaviour, IWeaponFireAnimation, IWe
         gunAnimator.SetTrigger(fireTriggerHash);
     }
 
+    internal void SetFireAnimationSpeed(float speedMultiplier)
+    {
+        if (gunAnimator == null)
+        {
+            return;
+        }
+
+        float clamped = Mathf.Max(0.1f, speedMultiplier);
+        if (!Mathf.Approximately(gunAnimator.speed, clamped))
+        {
+            gunAnimator.speed = clamped;
+        }
+    }
+
+    private void OnDisable()
+    {
+        if (gunAnimator != null)
+        {
+            gunAnimator.speed = 1f;
+        }
+    }
+
     private void ResolveClipsFromAnimator()
     {
         if (gunAnimator == null || gunAnimator.runtimeAnimatorController == null)

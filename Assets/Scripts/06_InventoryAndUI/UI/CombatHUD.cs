@@ -26,6 +26,7 @@ public class CombatHUD : Singleton<CombatHUD>
     public Sprite pistolIcon;
     public Sprite rifleIcon;
     public Sprite shotgunIcon;
+    public Sprite springfieldIcon;
     public Sprite knifeIcon;
     /// <summary>小刀状态精灵图。右下角状态栏使用的战斗小刀切片。为空时会从现有界面图集自动加载。</summary>
     [Tooltip("右下角状态栏使用的战斗小刀切片。为空时会从现有界面图集自动加载。")]
@@ -637,6 +638,10 @@ public class CombatHUD : Singleton<CombatHUD>
         float bonus = Mathf.Max(0f, max - baseHealthMaximum);
         float growth = bonus / (baseHealthMaximum * 0.5f + bonus);
         float availableArc = Mathf.Lerp(BaseHealthSweep, MaximumHealthSweep, growth) / MaximumHealthSweep;
+        if (GameArchitecture.GameModeLaunchContext.IsMercenariesMode && max >= DamageResolutionModule.MercenaryPlayerHealth)
+        {
+            availableArc = 1f;
+        }
         healthRingBackground.SetFillAmount(availableArc);
         healthRingValue.SetFillAmount(availableArc * ratio);
         healthRingValue.color = targetColor;
@@ -665,6 +670,7 @@ public class CombatHUD : Singleton<CombatHUD>
             knifeLossUntil = 0f;
             knifeBreakUntil = 0f;
             wasBlocked = true;
+            SetSniperScopeOverlayAlpha(0f);
             return;
         }
 
@@ -678,6 +684,7 @@ public class CombatHUD : Singleton<CombatHUD>
         RefreshAmmoText();
         UpdateSmoothHealth();
         UpdateKnifeDurability();
+        UpdateSniperScopeOverlay();
         if (showingInventoryGauge)
         {
             gaugeGroup.alpha = 1f;
@@ -756,6 +763,13 @@ public class CombatHUD : Singleton<CombatHUD>
             RevealGauge();
         }
 
+        bool isMercenaries = GameArchitecture.GameModeLaunchContext.IsMercenariesMode;
+        if (isMercenaries)
+        {
+            gaugeGroup.alpha = Mathf.MoveTowards(gaugeGroup.alpha, 1f, Time.unscaledDeltaTime / GaugeFadeInDuration);
+            return;
+        }
+
         if (revealUntil <= 0f)
         {
             gaugeGroup.alpha = 0f;
@@ -807,6 +821,7 @@ public class CombatHUD : Singleton<CombatHUD>
 
         UnbindInventory();
         observedInventory = inventory;
+        ammoCacheInitialized = false;
         if (observedInventory != null)
         {
             observedInventory.OnInventoryChanged += OnInventoryChanged;
@@ -829,6 +844,7 @@ public class CombatHUD : Singleton<CombatHUD>
 
     private void OnInventoryChanged()
     {
+        ammoCacheInitialized = false;
         ReadKnifeStatus(isActiveAndEnabled && !IsCombatVisualBlocked());
     }
 
@@ -1062,6 +1078,12 @@ public class CombatHUD : Singleton<CombatHUD>
         }
 
         WeaponType equipment = weaponHandler.CurrentEquipment;
+        if (ProjectileBase.IsThrowable(equipment))
+        {
+            type = equipment;
+            return true;
+        }
+
         if (equipment != WeaponType.Knife && weaponHandler.HasWeaponInInventory(equipment)
             && weaponHandler.GetWeapon(equipment) != null)
         {
@@ -1089,6 +1111,32 @@ public class CombatHUD : Singleton<CombatHUD>
         }
 
         WeaponBase weapon = weaponHandler.GetWeapon(type);
+        if (ProjectileBase.IsThrowable(type))
+        {
+            int count = weaponHandler.GetThrowableCount(type);
+            if (!ammoCacheInitialized || cachedAmmoWeaponType != type)
+            {
+                ItemData item = weaponHandler.ReadThrowableItem(type);
+                innerWeaponIcon.sprite = null;
+                if (item != null)
+                {
+                    innerWeaponIcon.sprite = item.icon;
+                }
+                innerWeaponIcon.enabled = innerWeaponIcon.sprite != null;
+                cachedAmmoWeaponType = type;
+                cachedAmmoWeapon = null;
+                cachedReserveAmmo = -1;
+                ammoCacheInitialized = false;
+            }
+            if (!ammoCacheInitialized || cachedCurrentAmmo != count)
+            {
+                innerAmmoText.text = count.ToString();
+                cachedCurrentAmmo = count;
+            }
+            innerAmmoText.enabled = true;
+            ammoCacheInitialized = true;
+            return;
+        }
         if (weapon == null)
         {
             innerWeaponIcon.enabled = false;
@@ -1134,6 +1182,35 @@ public class CombatHUD : Singleton<CombatHUD>
     internal static Sprite GetFirearmHudSprite(WeaponType type, WeaponBase weapon)
     {
         Sprite sprite = null;
+        if (InventoryManager.HasInstance)
+        {
+            InventoryManager inventory = InventoryManager.Instance;
+            if (type == WeaponType.Pistol && inventory.HasPistolLaser)
+            {
+                sprite = GetNativeHudSprite("SG09RLaser");
+            }
+            else if ((type == WeaponType.Rifle || type == WeaponType.SpringfieldM1903 || type == WeaponType.Stingray)
+                && inventory.HasWeaponWithAttachedScope(type))
+            {
+                switch (type)
+                {
+                    case WeaponType.Rifle:
+                        sprite = GetNativeHudSprite("CQBRScope");
+                        break;
+                    case WeaponType.SpringfieldM1903:
+                        sprite = GetNativeHudSprite("SpringfieldM1903Scope");
+                        break;
+                    case WeaponType.Stingray:
+                        sprite = GetNativeHudSprite("StingrayScope");
+                        break;
+                }
+            }
+            if (sprite != null)
+            {
+                return sprite;
+            }
+        }
+
         switch (type)
         {
             case WeaponType.Pistol:
@@ -1144,6 +1221,24 @@ public class CombatHUD : Singleton<CombatHUD>
                 break;
             case WeaponType.Shotgun:
                 sprite = GetNativeHudSprite("W870");
+                break;
+            case WeaponType.RiotGun:
+                sprite = GetNativeHudSprite("RiotGun");
+                break;
+            case WeaponType.Stingray:
+                sprite = GetNativeHudSprite("Stingray");
+                break;
+            case WeaponType.SpringfieldM1903:
+                sprite = GetNativeHudSprite("SpringfieldM1903");
+                break;
+            case WeaponType.FragGrenade:
+                sprite = GetNativeHudSprite("FragGrenade");
+                break;
+            case WeaponType.HeavyGrenade:
+                sprite = GetNativeHudSprite("HeavyGrenade");
+                break;
+            case WeaponType.FlashGrenade:
+                sprite = GetNativeHudSprite("FlashGrenade");
                 break;
         }
 
@@ -1211,5 +1306,119 @@ public class CombatHUD : Singleton<CombatHUD>
         {
             bloodVignette.alpha = nextAlpha;
         }
+    }
+
+    private CanvasGroup sniperScopeOverlayGroup;
+    private UnityEngine.UI.RawImage sniperScopeOverlayImage;
+    private Texture2D sniperScopeOverlayTexture;
+
+    private void UpdateSniperScopeOverlay()
+    {
+        // 全屏光学开镜视野 UI 统一由 CrosshairUI 加载 RE4R_RifleScopeOverlay 渲染，避免双层叠加。
+        SetSniperScopeOverlayAlpha(0f);
+    }
+
+    private void SetSniperScopeOverlayAlpha(float alpha)
+    {
+        if (sniperScopeOverlayGroup == null)
+        {
+            return;
+        }
+
+        float clamped = Mathf.Clamp01(alpha);
+        sniperScopeOverlayGroup.alpha = clamped;
+        bool shouldShow = clamped > 0.005f;
+        if (sniperScopeOverlayGroup.gameObject.activeSelf != shouldShow)
+        {
+            sniperScopeOverlayGroup.gameObject.SetActive(shouldShow);
+        }
+    }
+
+    private void EnsureSniperScopeOverlay()
+    {
+        if (sniperScopeOverlayGroup != null)
+        {
+            return;
+        }
+
+        Canvas parentCanvas = GetComponentInParent<Canvas>();
+        if (parentCanvas == null)
+        {
+            parentCanvas = FindFirstObjectByType<Canvas>();
+        }
+
+        if (parentCanvas == null)
+        {
+            return;
+        }
+
+        GameObject overlayGo = new GameObject("SniperScopeOverlay");
+        overlayGo.transform.SetParent(parentCanvas.transform, false);
+        RectTransform rect = overlayGo.AddComponent<RectTransform>();
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
+
+        sniperScopeOverlayGroup = overlayGo.AddComponent<CanvasGroup>();
+        sniperScopeOverlayGroup.blocksRaycasts = false;
+        sniperScopeOverlayGroup.interactable = false;
+        sniperScopeOverlayGroup.alpha = 0f;
+
+        sniperScopeOverlayTexture = BuildSniperScopeReticleTexture(512);
+        sniperScopeOverlayImage = overlayGo.AddComponent<UnityEngine.UI.RawImage>();
+        sniperScopeOverlayImage.texture = sniperScopeOverlayTexture;
+        sniperScopeOverlayImage.raycastTarget = false;
+        overlayGo.SetActive(false);
+    }
+
+    private static Texture2D BuildSniperScopeReticleTexture(int size)
+    {
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color32[] pixels = new Color32[size * size];
+        float half = size * 0.5f;
+        float radius = size * 0.41f;
+        float edgeFeather = size * 0.025f;
+
+        for (int y = 0; y < size; y++)
+        {
+            float dy = y - half;
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x - half;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                Color32 c = new Color32(0, 0, 0, 0);
+
+                if (dist >= radius)
+                {
+                    float t = Mathf.Clamp01((dist - radius) / edgeFeather);
+                    byte a = (byte)Mathf.RoundToInt(Mathf.Lerp(210f, 255f, t));
+                    c = new Color32(0, 0, 0, a);
+                }
+                else
+                {
+                    bool onHoriz = Mathf.Abs(dy) <= 1.1f;
+                    bool onVert = Mathf.Abs(dx) <= 1.1f;
+                    bool isMilDot = (Mathf.Abs(dy) <= 3.5f && Mathf.Abs(Mathf.Abs(dx) % (size * 0.06f)) <= 1.2f && Mathf.Abs(dx) > 10f && Mathf.Abs(dx) < radius * 0.72f)
+                        || (Mathf.Abs(dx) <= 3.5f && Mathf.Abs(Mathf.Abs(dy) % (size * 0.06f)) <= 1.2f && Mathf.Abs(dy) > 10f && Mathf.Abs(dy) < radius * 0.72f);
+
+                    if (dist <= 2.2f)
+                    {
+                        c = new Color32(230, 45, 45, 235);
+                    }
+                    else if (onHoriz || onVert || isMilDot)
+                    {
+                        c = new Color32(10, 10, 10, 220);
+                    }
+                }
+
+                pixels[y * size + x] = c;
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(false, false);
+        return tex;
     }
 }

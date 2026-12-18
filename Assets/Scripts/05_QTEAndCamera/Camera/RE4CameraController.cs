@@ -323,7 +323,7 @@ public sealed class RE4CameraController : MonoBehaviour
         {
             return handgunProfile;
         }
-        else if (weaponType == WeaponType.Rifle)
+        else if (weaponType == WeaponType.Rifle || weaponType == WeaponType.SpringfieldM1903)
         {
             return rifleProfile;
         }

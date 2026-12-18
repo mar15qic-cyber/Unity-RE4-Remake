@@ -990,14 +990,16 @@ internal sealed class LeonFullBodyTransactionModule
             return false;
         }
 
+        // 先将事务标记为已取消并清空活跃占位与驱动层状态，避免事件订阅方同步重入造成无限递归。
         fullBodyTx.cancelled = true;
         fullBodyTx.fullBodyPhase = FullBodyTransactionPhase.Cancelled;
-        host.EmitFullBodyActionInterrupted(fullBodyTx);
-        host.EmitTraversalActionInterrupted(fullBodyTx);
         hasActiveFullBodyTx = false;
+        AnimationActionTransaction cancelled = fullBodyTx;
         host.EndFullBodyActionOnDriver();
         host.ReleaseTraversalLandingBasePoseOnDriver();
         host.FinalizeFullBodyActionLayerOnDriver();
+        host.EmitFullBodyActionInterrupted(cancelled);
+        host.EmitTraversalActionInterrupted(cancelled);
         return true;
     }
 

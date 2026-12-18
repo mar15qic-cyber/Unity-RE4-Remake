@@ -193,7 +193,12 @@ public sealed class NativeActionAudio : MonoBehaviour
             return;
         }
 
-        var sound = FootstepSurface.Resolve(ground) switch
+        SurfaceType material = FootstepSurface.Resolve(ground);
+        if (material != SurfaceType.Default && audio.PlayContact("LandHeavy" + material, ground.point))
+        {
+            return;
+        }
+        var sound = material switch
         {
             SurfaceType.Grass => playerProfile.grassLanding,
             SurfaceType.Concrete => playerProfile.stoneLanding,
@@ -452,7 +457,7 @@ public sealed class NativeActionAudio : MonoBehaviour
                 switch (cue.pace)
                 {
                     case Pace.Run:
-                        sound = profile.GetRunEvent(surface);
+                        sound = profile.GetRunEvent(surface, leonFootsteps != null && leonFootsteps.IsSprintingForAudio);
                         break;
                     case Pace.Crouch:
                         sound = profile.GetCrouchEvent(surface);

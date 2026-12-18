@@ -17,10 +17,28 @@ public class MissionProgressHUD : MonoBehaviour
     private GameManager gameManager;
     private bool interfaceBuilt;
     private bool siegeAnnounced;
+    private bool storyHudSuppressed;
     private Text siegeTitle;
     private Coroutine siegeNotice;
+
+    internal void SetStoryHudSuppressed(bool suppressed)
+    {
+        storyHudSuppressed = suppressed;
+        if (suppressed)
+        {
+            Unbind();
+            Hide();
+        }
+    }
+
     void Start()
     {
+        if (storyHudSuppressed)
+        {
+            Hide();
+            return;
+        }
+
         BuildInterface();
     }
 
@@ -40,7 +58,7 @@ public class MissionProgressHUD : MonoBehaviour
 
     void ConnectPresentation()
     {
-        if (missionManager == null || gameManager == null)
+        if (storyHudSuppressed || missionManager == null || gameManager == null)
         {
             return;
         }
@@ -103,6 +121,12 @@ public class MissionProgressHUD : MonoBehaviour
 
     void UpdateView(MissionProgressSnapshot progress)
     {
+        if (storyHudSuppressed)
+        {
+            Hide();
+            return;
+        }
+
         if (!interfaceBuilt)
         {
             BuildInterface();

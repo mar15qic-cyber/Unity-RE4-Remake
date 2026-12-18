@@ -41,6 +41,7 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
     private ParticleSystem[] sceneParticles;
     private bool housePrepared;
     private bool farmPrepared;
+    internal static bool IsPresenting { get; private set; }
     internal PlayableDirector CurrentDirector => director;
     internal bool IsPrepared
     {
@@ -140,6 +141,8 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
     private LeonActionMotionDriver playerMotion;
     private MotionControlToken playerToken;
     private int playerTransaction;
+    private VillageCinematicSkip skip;
+    private float skipLadderDeadline;
     private readonly List<Renderer> hiddenRenderers = new();
     private readonly List<Canvas> hiddenCanvases = new();
     private readonly List<ParticleSystem> presentationParticles = new();
@@ -298,8 +301,22 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
         {
             HideGameplay(farmGate);
         }
+        if (skip != null)
+        {
+            skip.Reset();
+            skip = null;
+        }
+        NativeInteractionPromptView promptView = null;
+        if (match.player != null)
+        {
+            promptView = match.player.GetComponent<NativeInteractionPromptView>();
+        }
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
         {
+            if (promptView != null && promptView.OwnsSkipCanvas(canvas))
+            {
+                continue;
+            }
             if (canvas.enabled)
             {
                 hiddenCanvases.Add(canvas);
@@ -311,12 +328,32 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
         {
             VillageLeonDialogue.BeginHouseCaption(match);
         }
+        IsPresenting = true;
+        skipLadderDeadline = 0f;
+        skip = new VillageCinematicSkip(match.player);
         currentPlayback.Begin();
         ApplyNativeCamera();
     }
 
     private void Update()
     {
+        if (skip != null && skip.IsBusy && activeMatch == null)
+        {
+            if (GameManager.HasInstance && GameManager.Instance.IsTerminal)
+            {
+                skip.Reset();
+                skip = null;
+                IsPresenting = false;
+                return;
+            }
+            skip.Tick(false);
+            if (!skip.IsBusy)
+            {
+                skip = null;
+                IsPresenting = false;
+            }
+            return;
+        }
         if (activeMatch == null)
         {
             return;
@@ -326,6 +363,20 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
         {
             EndSequence(false);
             return;
+        }
+        if (skip != null)
+        {
+            skip.Tick(true);
+            if (skip.IsBlackoutFull)
+            {
+                if (!SettleSkippedHouseLadder())
+                {
+                    return;
+                }
+                EndSequence(true);
+                skip.BeginFadeOut();
+                return;
+            }
         }
         if (director.state != PlayState.Playing && director.timeUpdateMode != DirectorUpdateMode.Manual)
         {
@@ -351,6 +402,30 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
                 }
             }
         }
+    }
+
+    /// <summary>跳过三号屋时补齐正常播放会做的窗梯挑人与放行，完成后返回 true。</summary>
+    private bool SettleSkippedHouseLadder()
+    {
+        if (activeEntrance != VillageEntrance.House || windowLadder == null)
+        {
+            return true;
+        }
+        if (skipLadderDeadline <= 0f)
+        {
+            skipLadderDeadline = Time.unscaledTime + 1.5f;
+        }
+        if (!windowLadder.HasSiegeActor(this) && !windowLadder.IsSiegeSearchPending(this))
+        {
+            windowLadder.TryReserveSiegeClimber(this);
+        }
+        bool pending = windowLadder.IsSiegeSearchPending(this);
+        if (pending && Time.unscaledTime < skipLadderDeadline)
+        {
+            return false;
+        }
+        windowLadder.OpenSiegeAction(this, true);
+        return true;
     }
 
     private void LateUpdate()
@@ -453,14 +528,38 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
         {
             return;
         }
+        bool keepSkipFadeOut = completed && skip != null && skip.IsBlackoutFull;
+        if (!keepSkipFadeOut)
+        {
+            if (skip != null)
+            {
+                skip.Reset();
+                skip = null;
+            }
+            IsPresenting = false;
+        }
+        skipLadderDeadline = 0f;
         LatchDoor();
         Quaternion returnRotation = gameplayRotation;
-        if (completed && currentStage != null && activeEntrance == VillageEntrance.House)
+        if (completed && currentStage != null && director != null)
         {
             // 取最后一帧的根骨和视线，避免在片段右端点读到轨道解绑后的默认姿态。
+            if (director.timeUpdateMode != DirectorUpdateMode.Manual)
+            {
+                director.timeUpdateMode = DirectorUpdateMode.Manual;
+            }
             director.time = director.duration - 1d / 60d;
             director.Evaluate();
-            returnRotation = currentStage.cameraMotion.transform.rotation;
+            if (activeEntrance == VillageEntrance.House && currentStage.cameraMotion != null)
+            {
+                returnRotation = currentStage.cameraMotion.transform.rotation;
+            }
+            if (featuredEnemy != null && currentStage.threatRoot != null)
+            {
+                Vector3 threatPosition = currentStage.threatRoot.position - Vector3.up * currentStage.threatHeightOffset;
+                Quaternion threatFacing = Quaternion.Euler(0f, currentStage.threatRoot.eulerAngles.y, 0f);
+                featuredEnemy.CommitVillageEntrancePose(this, threatPosition, threatFacing);
+            }
         }
         if (completed && currentStage != null && currentStage.playerRoot != null && playerMotion != null)
         {
@@ -570,5 +669,11 @@ public sealed partial class VillageSiegeSequence : MonoBehaviour
     private void OnDisable()
     {
         Cancel();
+        if (skip != null)
+        {
+            skip.Reset();
+            skip = null;
+        }
+        IsPresenting = false;
     }
 }

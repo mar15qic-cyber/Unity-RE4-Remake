@@ -12,6 +12,88 @@ public class WeaponAudio : MonoBehaviour
     [Tooltip("武器音效配置资产（包含射击和换弹事件）")]
     public WeaponAudioProfile audioProfile;
 
+    private float previousReloadFrame = -1f;
+    private static readonly int[] riotInsertFrames = { 68, 99, 141, 174, 218, 255 };
+
+    internal void ResetReloadCues()
+    {
+        previousReloadFrame = -1f;
+    }
+
+    private void PlayCrossedCue(float frame, int key, AudioEventData sound)
+    {
+        if (sound != null && previousReloadFrame < key && frame >= key && AudioManager.Instance != null)
+        {
+            AudioManager.Instance.Play3D(sound, ResolveOrigin(handlingOrigin));
+        }
+    }
+
+    internal void SampleReloadCues(WeaponType weapon, float progress)
+    {
+        if (audioProfile == null || !audioProfile.useReloadTimeline)
+        {
+            return;
+        }
+        float frame = progress * 230f;
+        if (weapon == WeaponType.RiotGun)
+        {
+            frame = progress * 358f;
+            // 直接进入结束段时不补播剩余插弹声。循环重入只重置循环段。
+            if (frame >= 275f && previousReloadFrame < 275f)
+            {
+                previousReloadFrame = 274f;
+            }
+            else if (frame < previousReloadFrame && frame >= 81f)
+            {
+                previousReloadFrame = 80f;
+            }
+            foreach (int key in riotInsertFrames)
+            {
+                PlayCrossedCue(frame, key, audioProfile.reloadEvent);
+            }
+            PlayCrossedCue(frame, 295, audioProfile.mechanismEvent);
+        }
+        else if (weapon == WeaponType.Stingray)
+        {
+            PlayCrossedCue(frame, 5, audioProfile.handlingEvent);
+            PlayCrossedCue(frame, 30, audioProfile.magazineOutEvent);
+            PlayCrossedCue(frame, 67, audioProfile.reloadEvent);
+            PlayCrossedCue(frame, 135, audioProfile.mechanismEvent);
+            PlayCrossedCue(frame, 165, audioProfile.boltReturnEvent);
+            PlayCrossedCue(frame, 196, audioProfile.handlingEvent);
+        }
+        previousReloadFrame = frame;
+    }
+
+    private Transform fireOrigin;
+    private Transform handlingOrigin;
+
+    internal void BindSpatialOrigins(Transform muzzle, Transform receiver)
+    {
+        fireOrigin = muzzle;
+        handlingOrigin = receiver;
+    }
+
+    private Vector3 ResolveOrigin(Transform origin)
+    {
+        if (origin != null)
+        {
+            return origin.position;
+        }
+
+        return transform.position;
+    }
+
+    private System.Collections.IEnumerator PlayCaseAfterEjection(AudioEventData sound, Vector3 origin)
+    {
+        // 与射击瞬态错开，换场或武器失效时丢弃未播放的声音。
+        yield return new WaitForSeconds(0.36f);
+        if (isActiveAndEnabled && sound != null && AudioManager.Instance != null)
+        {
+            AudioManager.Instance.Play3D(sound, origin);
+        }
+    }
+
     public bool UsesStagedReload => audioProfile != null && audioProfile.stagedReload;
 
     public bool HasBulletImpact => audioProfile != null
@@ -20,11 +102,28 @@ public class WeaponAudio : MonoBehaviour
     /// <summary>由武器命中处理调用，根据头部或身体命中选择音效并交给 AudioManager 播放。</summary>
     public void PlayBulletImpact(bool head, Vector3 position)
     {
+        PlayBulletImpact(head, position, false);
+    }
+
+    internal void PlayBulletImpact(bool head, Vector3 position, bool mutated)
+    {
         if (!HasBulletImpact || AudioManager.Instance == null)
         {
             return;
         }
 
+        if (mutated)
+        {
+            string key = "PlagaBody";
+            if (head)
+            {
+                key = "PlagaHead";
+            }
+            if (AudioManager.Instance.PlayContact(key, position))
+            {
+                return;
+            }
+        }
         AudioEventData impact = audioProfile.bodyImpactEvent;
         if (head)
         {
@@ -55,7 +154,7 @@ public class WeaponAudio : MonoBehaviour
         {
             sound = audioProfile.equipSettledEvent;
         }
-        else if (UsesStagedReload)
+        else if (UsesStagedReload && !audioProfile.useReloadTimeline)
         {
             if (marker == VisualMarker.MagazineDetached)
             {
@@ -73,7 +172,7 @@ public class WeaponAudio : MonoBehaviour
 
         if (sound != null)
         {
-            AudioManager.Instance.Play3D(sound, transform.position);
+            AudioManager.Instance.Play3D(sound, ResolveOrigin(handlingOrigin));
         }
     }
     /// <summary>
@@ -87,15 +186,28 @@ public class WeaponAudio : MonoBehaviour
             return;
         }
 
-        global::AudioManager receiverValue1 = AudioManager.Instance;
-        global::AudioPlayHandle? optionalValue2;
-        if (!global::System.Object.ReferenceEquals(receiverValue1, null))
+        AudioManager audio = AudioManager.Instance;
+        if (audio == null)
         {
-            optionalValue2 = receiverValue1.Play3D(audioProfile.fireEvent, transform.position);
+            return;
         }
-        else
+
+        audio.Play3D(audioProfile.fireEvent, ResolveOrigin(fireOrigin));
+        if (audioProfile.shotTransientEvent != null)
         {
-            optionalValue2 = default;
+            audio.Play(audioProfile.shotTransientEvent);
+        }
+        if (audioProfile.shotTailEvent != null)
+        {
+            audio.Play(audioProfile.shotTailEvent);
+        }
+        if (audioProfile.shellDropEvent != null && isActiveAndEnabled)
+        {
+            StartCoroutine(PlayCaseAfterEjection(audioProfile.shellDropEvent, ResolveOrigin(handlingOrigin)));
+        }
+        if (audioProfile.playerFireReportEvent != null)
+        {
+            audio.Play(audioProfile.playerFireReportEvent);
         }
     }
 
@@ -112,7 +224,7 @@ public class WeaponAudio : MonoBehaviour
         global::AudioPlayHandle? optionalValue4;
         if (!global::System.Object.ReferenceEquals(receiverValue3, null))
         {
-            optionalValue4 = receiverValue3.Play3D(audioProfile.dryFireEvent, transform.position);
+            optionalValue4 = receiverValue3.Play3D(audioProfile.dryFireEvent, ResolveOrigin(handlingOrigin));
         }
         else
         {
@@ -135,7 +247,7 @@ public class WeaponAudio : MonoBehaviour
         global::AudioPlayHandle? optionalValue6;
         if (!global::System.Object.ReferenceEquals(receiverValue5, null))
         {
-            optionalValue6 = receiverValue5.Play3D(audioProfile.reloadEvent, transform.position);
+            optionalValue6 = receiverValue5.Play3D(audioProfile.reloadEvent, ResolveOrigin(handlingOrigin));
         }
         else
         {

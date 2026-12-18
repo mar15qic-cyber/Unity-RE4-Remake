@@ -13,7 +13,8 @@ public enum QTEKind
     KnifeAssassination = 3,
     ChainsawExecution = 4,
     /// <summary>俯卧、仰卧或跪姿的小刀补刀。</summary>
-    GroundFinisher = 5
+    GroundFinisher = 5,
+    PlagaSwallow = 6
 }
 
 /// <summary>

@@ -141,17 +141,30 @@ public sealed partial class EnemyCombatModule
         float distance = HorizontalSwingDistance(player);
         if (CalibratedStandingAttackRange() > 0f)
         {
-            // 随机起点保留招式变化，并且只从当前距离可达的招式中选取。
+            // 优先选起手距离匹配的可达招式，相近距离仍保留随机变化。
+            int selected = -1;
+            float smallestError = float.PositiveInfinity;
             for (int offset = 0; offset < count; offset++)
             {
                 int index = (choice + offset) % count;
-                if (distance <= profiles[index].maximumStartDistance && CanReachWithStandingPose(index, player))
+                var profile = profiles[index];
+                if (distance > profile.maximumStartDistance || !CanReachWithStandingPose(index, player))
                 {
-                    return index;
+                    continue;
+                }
+                float preferred = profile.swingStartDistance;
+                if (preferred <= 0f)
+                {
+                    preferred = profile.maximumStartDistance;
+                }
+                float error = Mathf.Abs(preferred - distance);
+                if (error + .08f < smallestError)
+                {
+                    selected = index;
+                    smallestError = error;
                 }
             }
-
-            return -1;
+            return selected;
         }
 
         if (profiles[choice] == null || profiles[choice].swingStartDistance <= 0f)
@@ -194,7 +207,8 @@ public sealed partial class EnemyCombatModule
             return;
         }
 
-        if (!UsesKnifeContactTimeline || IsDead || IsQTEControlled || attackFinished || Time.timeScale <= 0f)
+        // 专用层自行维护来袭预告，基础层逐帧清理会提前撤掉草叉和鞭条的提示。
+        if (phaseFourAttackStarted || !UsesKnifeContactTimeline || IsDead || IsQTEControlled || attackFinished || Time.timeScale <= 0f)
         {
             return;
         }
@@ -304,12 +318,13 @@ public sealed partial class EnemyCombatModule
 
         if (!contacted && canContact && knife != null && knife.Ready && profile.canParry && enableKnifeParry && rate > .0001f)
         {
-            float lead = Mathf.Min(knife.configuration.tapWindow, profile.promptEarly);
+            float lead = Mathf.Min(knife.configuration.EffectiveTapWindow, profile.promptEarly);
             float predictionEnd = Mathf.Min(lastEnd, clipTime + lead * rate);
             if (predictionEnd > clipTime)
             {
                 Vector3 rootDelta = SampleKnifeRoot(profile, predictionEnd) - SampleKnifeRoot(profile, clipTime);
                 Vector3 displacement = current.rotation * rootDelta;
+                displacement = profile.LimitApproach(displacement, player.transform.position - transform.position, transform.lossyScale);
                 Vector3 allowedDisplacement = host.PreviewStandingAttackDisplacement(displacement);
                 RegisterPredictedKnifeContact(profile, knife, player, current, clipTime, predictionEnd, now, rate, allowedDisplacement);
             }
@@ -317,6 +332,16 @@ public sealed partial class EnemyCombatModule
 
         if (clipTime >= lastEnd)
         {
+            if (!normalSwingHitHasRecoverWindow && knife != null && knife.recordDiagnostics)
+            {
+                for (int index = 0; index < profile.contactSegments.Length && index < 30; index++)
+                {
+                    if (profile.contactSegments[index] != null && (knifeContactMask & (1 << index)) == 0)
+                    {
+                        knife.RecordMiss(host, KnifeIncomingAttackId, index, profile.sourceClip.name, clipTime);
+                    }
+                }
+            }
             normalSwingHitHasRecoverWindow = true;
         }
 
@@ -376,13 +401,13 @@ public sealed partial class EnemyCombatModule
 
     internal Vector3 AdjustStandingKnifeRootMotion(Vector3 displacement)
     {
-        if (!UsesKnifeContactTimeline || anim == null || normalSwingHitHasRecoverWindow)
+        if (!UsesKnifeContactTimeline || anim == null)
         {
             return displacement;
         }
 
         float reduction = CurrentKnifeConfiguration.windupLateralReduction;
-        if (reduction > 0f && TryReadKnifeAttackState(out _))
+        if (!normalSwingHitHasRecoverWindow && reduction > 0f && TryReadKnifeAttackState(out _))
         {
             Vector3 right = transform.right;
             right.y = 0f;
@@ -393,18 +418,8 @@ public sealed partial class EnemyCombatModule
         LeonController player = Player;
         if (player != null)
         {
-            Vector3 toPlayer = Vector3.ProjectOnPlane(player.transform.position - transform.position, Vector3.up);
-            float dist = toPlayer.magnitude;
-            if (dist > 0.001f && dist < 0.78f)
-            {
-                Vector3 toPlayerDir = toPlayer / dist;
-                float forwardIntoPlayer = Vector3.Dot(displacement, toPlayerDir);
-                if (forwardIntoPlayer > 0f)
-                {
-                    float keep = Mathf.InverseLerp(0.70f, 0.78f, dist);
-                    displacement -= toPlayerDir * (forwardIntoPlayer * (1f - keep));
-                }
-            }
+            Vector3 separation = player.transform.position - transform.position;
+            displacement = CurrentKnifeConfiguration.LimitApproach(displacement, separation, transform.lossyScale);
         }
 
         return displacement;

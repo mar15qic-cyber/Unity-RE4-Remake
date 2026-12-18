@@ -1,0 +1,755 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!319 &31900000
+AvatarMask:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: P4_Axe_Upper
+  m_Mask: 00000000010000000100000000000000000000000100000001000000010000000100000000000000000000000000000000000000
+  m_Elements:
+  - m_Path: 
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/L_Thigh
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/L_Thigh/L_Help_Knee_s
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/L_Thigh/L_Shin
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/L_Thigh/L_Shin/L_Foot
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/L_Thigh/L_Shin/L_Foot/L_Toe
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/L_Thigh/L_Shin/L_Foot/L_Toe/L_ToeEnd
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/L_Thigh/L_Thigh_Twist_s1
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/R_Thigh
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/R_Thigh/R_Help_Knee_s
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/R_Thigh/R_Shin
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/R_Thigh/R_Shin/R_Foot
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/R_Thigh/R_Shin/R_Foot/R_Toe
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/R_Thigh/R_Shin/R_Foot/R_Toe/R_ToeEnd
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/R_Thigh/R_Thigh_Twist_s1
+    m_Weight: 0
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain07_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain07_00/GPU00_Chain07_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain07_00/GPU00_Chain07_01/GPU00_Chain07_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain08_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain08_00/GPU00_Chain08_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain08_00/GPU00_Chain08_01/GPU00_Chain08_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain09_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain09_00/GPU00_Chain09_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain09_00/GPU00_Chain09_01/GPU00_Chain09_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain10_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain10_00/GPU00_Chain10_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain10_00/GPU00_Chain10_01/GPU00_Chain10_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain11_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain11_00/GPU00_Chain11_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain11_00/GPU00_Chain11_01/GPU00_Chain11_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain12_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain12_00/GPU00_Chain12_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain12_00/GPU00_Chain12_01/GPU00_Chain12_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain13_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain13_00/GPU00_Chain13_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain13_00/GPU00_Chain13_01/GPU00_Chain13_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain14_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain14_00/GPU00_Chain14_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain14_00/GPU00_Chain14_01/GPU00_Chain14_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain15_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain15_00/GPU00_Chain15_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain15_00/GPU00_Chain15_01/GPU00_Chain15_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain16_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain16_00/GPU00_Chain16_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/GPU00_Chain16_00/GPU00_Chain16_01/GPU00_Chain16_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain00_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain00_00/GPU00_Chain00_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain00_00/GPU00_Chain00_01/GPU00_Chain00_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain00_00/GPU00_Chain00_01/GPU00_Chain00_02/GPU00_Chain00_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain00_00/GPU00_Chain00_01/GPU00_Chain00_02/GPU00_Chain00_03/GPU00_Chain00_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain00_00/GPU00_Chain00_01/GPU00_Chain00_02/GPU00_Chain00_03/GPU00_Chain00_04/GPU00_Chain00_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain01_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain01_00/GPU00_Chain01_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain01_00/GPU00_Chain01_01/GPU00_Chain01_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain01_00/GPU00_Chain01_01/GPU00_Chain01_02/GPU00_Chain01_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain01_00/GPU00_Chain01_01/GPU00_Chain01_02/GPU00_Chain01_03/GPU00_Chain01_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain01_00/GPU00_Chain01_01/GPU00_Chain01_02/GPU00_Chain01_03/GPU00_Chain01_04/GPU00_Chain01_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain02_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain02_00/GPU00_Chain02_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain02_00/GPU00_Chain02_01/GPU00_Chain02_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain02_00/GPU00_Chain02_01/GPU00_Chain02_02/GPU00_Chain02_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain02_00/GPU00_Chain02_01/GPU00_Chain02_02/GPU00_Chain02_03/GPU00_Chain02_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain02_00/GPU00_Chain02_01/GPU00_Chain02_02/GPU00_Chain02_03/GPU00_Chain02_04/GPU00_Chain02_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain03_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain03_00/GPU00_Chain03_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain03_00/GPU00_Chain03_01/GPU00_Chain03_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain03_00/GPU00_Chain03_01/GPU00_Chain03_02/GPU00_Chain03_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain03_00/GPU00_Chain03_01/GPU00_Chain03_02/GPU00_Chain03_03/GPU00_Chain03_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain03_00/GPU00_Chain03_01/GPU00_Chain03_02/GPU00_Chain03_03/GPU00_Chain03_04/GPU00_Chain03_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain04_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain04_00/GPU00_Chain04_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain04_00/GPU00_Chain04_01/GPU00_Chain04_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain04_00/GPU00_Chain04_01/GPU00_Chain04_02/GPU00_Chain04_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain04_00/GPU00_Chain04_01/GPU00_Chain04_02/GPU00_Chain04_03/GPU00_Chain04_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain05_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain05_00/GPU00_Chain05_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain05_00/GPU00_Chain05_01/GPU00_Chain05_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain05_00/GPU00_Chain05_01/GPU00_Chain05_02/GPU00_Chain05_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain05_00/GPU00_Chain05_01/GPU00_Chain05_02/GPU00_Chain05_03/GPU00_Chain05_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain06_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain06_00/GPU00_Chain06_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain06_00/GPU00_Chain06_01/GPU00_Chain06_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain06_00/GPU00_Chain06_01/GPU00_Chain06_02/GPU00_Chain06_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain06_00/GPU00_Chain06_01/GPU00_Chain06_02/GPU00_Chain06_03/GPU00_Chain06_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain17_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain17_00/GPU00_Chain17_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain17_00/GPU00_Chain17_01/GPU00_Chain17_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain17_00/GPU00_Chain17_01/GPU00_Chain17_02/GPU00_Chain17_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain17_00/GPU00_Chain17_01/GPU00_Chain17_02/GPU00_Chain17_03/GPU00_Chain17_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain18_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain18_00/GPU00_Chain18_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain18_00/GPU00_Chain18_01/GPU00_Chain18_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain18_00/GPU00_Chain18_01/GPU00_Chain18_02/GPU00_Chain18_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain18_00/GPU00_Chain18_01/GPU00_Chain18_02/GPU00_Chain18_03/GPU00_Chain18_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain19_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain19_00/GPU00_Chain19_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain19_00/GPU00_Chain19_01/GPU00_Chain19_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain19_00/GPU00_Chain19_01/GPU00_Chain19_02/GPU00_Chain19_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain19_00/GPU00_Chain19_01/GPU00_Chain19_02/GPU00_Chain19_03/GPU00_Chain19_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain20_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain20_00/GPU00_Chain20_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain20_00/GPU00_Chain20_01/GPU00_Chain20_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain20_00/GPU00_Chain20_01/GPU00_Chain20_02/GPU00_Chain20_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain20_00/GPU00_Chain20_01/GPU00_Chain20_02/GPU00_Chain20_03/GPU00_Chain20_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain20_00/GPU00_Chain20_01/GPU00_Chain20_02/GPU00_Chain20_03/GPU00_Chain20_04/GPU00_Chain20_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain21_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain21_00/GPU00_Chain21_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain21_00/GPU00_Chain21_01/GPU00_Chain21_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain21_00/GPU00_Chain21_01/GPU00_Chain21_02/GPU00_Chain21_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain21_00/GPU00_Chain21_01/GPU00_Chain21_02/GPU00_Chain21_03/GPU00_Chain21_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain21_00/GPU00_Chain21_01/GPU00_Chain21_02/GPU00_Chain21_03/GPU00_Chain21_04/GPU00_Chain21_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain22_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain22_00/GPU00_Chain22_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain22_00/GPU00_Chain22_01/GPU00_Chain22_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain22_00/GPU00_Chain22_01/GPU00_Chain22_02/GPU00_Chain22_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain22_00/GPU00_Chain22_01/GPU00_Chain22_02/GPU00_Chain22_03/GPU00_Chain22_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain22_00/GPU00_Chain22_01/GPU00_Chain22_02/GPU00_Chain22_03/GPU00_Chain22_04/GPU00_Chain22_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain23_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain23_00/GPU00_Chain23_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain23_00/GPU00_Chain23_01/GPU00_Chain23_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain23_00/GPU00_Chain23_01/GPU00_Chain23_02/GPU00_Chain23_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain23_00/GPU00_Chain23_01/GPU00_Chain23_02/GPU00_Chain23_03/GPU00_Chain23_04
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU00_Chain23_00/GPU00_Chain23_01/GPU00_Chain23_02/GPU00_Chain23_03/GPU00_Chain23_04/GPU00_Chain23_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain03_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain03_00/GPU01_Chain03_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain03_00/GPU01_Chain03_01/GPU01_Chain03_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain04_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain04_00/GPU01_Chain04_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain04_00/GPU01_Chain04_01/GPU01_Chain04_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain05_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain05_00/GPU01_Chain05_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain05_00/GPU01_Chain05_01/GPU01_Chain05_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain06_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain06_00/GPU01_Chain06_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain06_00/GPU01_Chain06_01/GPU01_Chain06_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain07_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain07_00/GPU01_Chain07_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain07_00/GPU01_Chain07_01/GPU01_Chain07_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain08_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain08_00/GPU01_Chain08_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain08_00/GPU01_Chain08_01/GPU01_Chain08_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain09_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain09_00/GPU01_Chain09_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain09_00/GPU01_Chain09_01/GPU01_Chain09_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain10_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain10_00/GPU01_Chain10_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain10_00/GPU01_Chain10_01/GPU01_Chain10_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain11_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain11_00/GPU01_Chain11_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain11_00/GPU01_Chain11_01/GPU01_Chain11_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain12_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain12_00/GPU01_Chain12_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain12_00/GPU01_Chain12_01/GPU01_Chain12_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain13_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain13_00/GPU01_Chain13_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain13_00/GPU01_Chain13_01/GPU01_Chain13_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain14_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain14_00/GPU01_Chain14_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain14_00/GPU01_Chain14_01/GPU01_Chain14_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain15_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain15_00/GPU01_Chain15_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/GPU01_Chain15_00/GPU01_Chain15_01/GPU01_Chain15_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_Help_UpperArm_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Forearm_Twist_s1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Forearm_Twist_s2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_IndexF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_IndexF1/L_IndexF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_IndexF1/L_IndexF2/L_IndexF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_MiddleF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_MiddleF1/L_MiddleF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_MiddleF1/L_MiddleF2/L_MiddleF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Palm
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Palm/L_PinkyF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Palm/L_PinkyF1/L_PinkyF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Palm/L_PinkyF1/L_PinkyF2/L_PinkyF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Palm/L_RingF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Palm/L_RingF1/L_RingF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Palm/L_RingF1/L_RingF2/L_RingF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Thumb1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Thumb1/L_Thumb2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Thumb1/L_Thumb2/L_Thumb3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Wep
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Hand/L_Wep
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Forearm/L_Wrist_Twist_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_Help_Elbow_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_UpperArm_Twist_s1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Shoulder/L_UpperArm/L_UpperArm_Twist_s2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/L_Trap_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain00_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain00_00/GPU01_Chain00_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain00_00/GPU01_Chain00_01/GPU01_Chain00_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain01_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain01_00/GPU01_Chain01_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain01_00/GPU01_Chain01_01/GPU01_Chain01_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain02_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain02_00/GPU01_Chain02_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/GPU01_Chain02_00/GPU01_Chain02_01/GPU01_Chain02_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/C_LowerLip_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/C_LowerLip_parent/C_LowerLip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/L_L_MouthCorner_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/L_L_MouthCorner_parent/L_L_MouthCorner
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/L_LowerLip_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/L_LowerLip_parent/L_LowerLip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/R_L_MouthCorner_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/R_L_MouthCorner_parent/R_L_MouthCorner
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/R_LowerLip_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_Jaw_parent/C_Jaw/R_LowerLip_parent/R_LowerLip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_NoseTip_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_NoseTip_parent/C_NoseTip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_NoseTip_parent/C_NoseTip/L_NasalisCorner_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_NoseTip_parent/C_NoseTip/L_NasalisCorner_parent/L_NasalisCorner
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_NoseTip_parent/C_NoseTip/R_NasalisCorner_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_NoseTip_parent/C_NoseTip/R_NasalisCorner_parent/R_NasalisCorner
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_UpperLip_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/C_UpperLip_parent/C_UpperLip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/EyeBrow
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/Jaw
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Cheek_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Cheek_parent/L_Cheek
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eye
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eye_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eyebrow_01_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eyebrow_01_parent/L_Eyebrow_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eyebrow_02_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eyebrow_02_parent/L_Eyebrow_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eyebrow_03_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_Eyebrow_03_parent/L_Eyebrow_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_LowerEyelid_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_LowerEyelid_parent/L_LowerEyelid
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_U_MouthCorner_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_U_MouthCorner_parent/L_U_MouthCorner
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_UpperEyelid_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_UpperEyelid_parent/L_UpperEyelid
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_UpperLip_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/L_UpperLip_parent/L_UpperLip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Cheek_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Cheek_parent/R_Cheek
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eye
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eye_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eyebrow_01_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eyebrow_01_parent/R_Eyebrow_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eyebrow_02_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eyebrow_02_parent/R_Eyebrow_02
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eyebrow_03_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_Eyebrow_03_parent/R_Eyebrow_03
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_LowerEyelid_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_LowerEyelid_parent/R_LowerEyelid
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_U_MouthCorner_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_U_MouthCorner_parent/R_U_MouthCorner
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_UpperEyelid_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_UpperEyelid_parent/R_UpperEyelid
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_UpperLip_parent
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/R_UpperLip_parent/R_UpperLip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Head/Upperlip
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Ore
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/Neck_0/Neck_1/Ore/Chain
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_Help_UpperArm_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain00_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain00_00/GPU02_Chain00_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain00_00/GPU02_Chain00_01/GPU02_Chain00_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain01_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain01_00/GPU02_Chain01_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain01_00/GPU02_Chain01_01/GPU02_Chain01_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain02_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain02_00/GPU02_Chain02_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain02_00/GPU02_Chain02_01/GPU02_Chain02_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain03_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain03_00/GPU02_Chain03_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain03_00/GPU02_Chain03_01/GPU02_Chain03_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain04_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain04_00/GPU02_Chain04_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain04_00/GPU02_Chain04_01/GPU02_Chain04_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain05_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain05_00/GPU02_Chain05_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain05_00/GPU02_Chain05_01/GPU02_Chain05_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain06_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain06_00/GPU02_Chain06_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain06_00/GPU02_Chain06_01/GPU02_Chain06_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain07_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain07_00/GPU02_Chain07_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain07_00/GPU02_Chain07_01/GPU02_Chain07_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain08_00
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain08_00/GPU02_Chain08_01
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/GPU02_Chain08_00/GPU02_Chain08_01/GPU02_Chain08_end
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Forearm_Twist_s1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Forearm_Twist_s2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_IndexF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_IndexF1/R_IndexF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_IndexF1/R_IndexF2/R_IndexF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_MiddleF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_MiddleF1/R_MiddleF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_MiddleF1/R_MiddleF2/R_MiddleF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Palm
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Palm/R_PinkyF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Palm/R_PinkyF1/R_PinkyF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Palm/R_PinkyF1/R_PinkyF2/R_PinkyF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Palm/R_RingF1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Palm/R_RingF1/R_RingF2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Palm/R_RingF1/R_RingF2/R_RingF3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Thumb1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Thumb1/R_Thumb2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Thumb1/R_Thumb2/R_Thumb3
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Wep
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Hand/R_Wep
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Forearm/R_Wrist_Twist_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_Help_Elbow_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_UpperArm_Twist_s1
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Shoulder/R_UpperArm/R_UpperArm_Twist_s2
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Hip/Spine_0/Spine_1/Spine_2/R_Trap_s
+    m_Weight: 1
+  - m_Path: GanadoMale_Skeleton/root/Null_Offset
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_10_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_11_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_20_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_21_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_61_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_62_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_70_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_71_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_72_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_73_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_100_Sub_0__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_102_Sub_3__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_110_Sub_0__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_112_Sub_0__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_140_Sub_5__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_141_Sub_0__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_142_Sub_0__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_150_Sub_0__Body_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_150_Sub_1__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_151_Sub_5__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_152_Sub_0__Body_Damage_Mat
+    m_Weight: 0
+  - m_Path: chc000_00_00__Group_200_Sub_0__Neck_Damage_Mat
+    m_Weight: 1
+  - m_Path: chc000_00_00__Group_200_Sub_1__Neck_Mat
+    m_Weight: 1
+  - m_Path: chc000_10_00__Group_0_Sub_0__Eyebrow_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_0_Sub_1__Eyelash_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_0_Sub_2__Face_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_0_Sub_6__EyeR_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_0_Sub_7__EyeL_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_0_Sub_8__Teeth_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_1_Sub_0__Beard00_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_1_Sub_1__Beard01_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_1_Sub_2__Beard02_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_1_Sub_3__Hair_Mat
+    m_Weight: 0
+  - m_Path: chc000_10_00__Group_3_Sub_0__Face_Mat
+    m_Weight: 0
+  - m_Path: chc000_30_01__Group_0_Sub_0__Pants_Mat
+    m_Weight: 0
+  - m_Path: chc000_30_01__Group_30_Sub_0__R_Leg_Mat
+    m_Weight: 0
+  - m_Path: chc000_30_01__Group_31_Sub_0__Shoes_Mat
+    m_Weight: 0
+  - m_Path: chc000_30_01__Group_40_Sub_0__L_Leg_Mat
+    m_Weight: 0
+  - m_Path: chc000_40_01__Group_0_Sub_0__Jacket_Mat
+    m_Weight: 0
+  - m_Path: chc000_40_01__Group_10_Sub_0__R_Arm_Mat
+    m_Weight: 0
+  - m_Path: chc000_40_01__Group_20_Sub_0__L_Arm_Mat
+    m_Weight: 0
+  - m_Path: chc000_40_01__Group_210_Sub_0__Shirt00_Mat
+    m_Weight: 0
+  - m_Path: chc000_40_01__Group_211_Sub_0__Shirt01_Mat
+    m_Weight: 0

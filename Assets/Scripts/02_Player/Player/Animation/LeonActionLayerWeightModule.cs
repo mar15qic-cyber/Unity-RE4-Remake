@@ -314,6 +314,14 @@ internal sealed class LeonActionLayerWeightModule
         blendingQTEFullBodyExit = false;
     }
 
+    internal void BlendLightHitToMovement(Animator animator, int layer, float progress)
+    {
+        // 保留受击状态时钟直到事务收到退出标记，不能在松开移动时重新抬高权重。
+        float weight = Mathf.SmoothStep(1f, .0001f, progress);
+        fullBodyLayerWeight = Mathf.Min(fullBodyLayerWeight, weight);
+        animator.SetLayerWeight(layer, fullBodyLayerWeight);
+    }
+
     internal float CaptureHitHandoffWeight(Animator animator, int fullBodyLayerIndex, float lowerRatio, int hitUpperLayerIndex)
     {
         float upperWeight = fullBodyLayerWeight;

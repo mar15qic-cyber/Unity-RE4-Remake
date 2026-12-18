@@ -77,6 +77,9 @@ public partial class DoorController : MonoBehaviour, IInteractable
     [Tooltip("仅用于兼容旧门逻辑。默认关闭时，门叶始终摆向室内侧。")]
     [SerializeField]
     private bool useAutomaticOpenDirection;
+    [Tooltip("开启后在控制台输出开门方向诊断日志")]
+    [SerializeField]
+    private bool enableDebugLog;
     /// <summary>打开村庄建筑木门时播放的音效事件。</summary>
     [Header("音效")]
     [Tooltip("打开村庄建筑木门时播放的音效事件")]
@@ -806,7 +809,10 @@ public partial class DoorController : MonoBehaviour, IInteractable
                 Debug.LogWarning($"[DoorController] {gameObject.name} 室内开门方向存在静态碰撞，仍保持向内开门以保护门外追击通道。", this);
             }
 
-            Debug.Log($"[DoorController] {gameObject.name} 开门方向: {openDirection}（统一向室内）", this);
+            if (enableDebugLog)
+            {
+                Debug.Log($"[DoorController] {gameObject.name} 开门方向: {openDirection}（统一向室内）", this);
+            }
             return;
         }
 
@@ -825,7 +831,10 @@ public partial class DoorController : MonoBehaviour, IInteractable
             openDirection = 1;
         }
 
-        Debug.Log($"[DoorController] {gameObject.name} 开门方向: {openDirection} (正:{positiveClear} 负:{negativeClear})", this);
+        if (enableDebugLog)
+        {
+            Debug.Log($"[DoorController] {gameObject.name} 开门方向: {openDirection} (正:{positiveClear} 负:{negativeClear})", this);
+        }
     }
 
     private int ResolveInteriorOpenDirection()

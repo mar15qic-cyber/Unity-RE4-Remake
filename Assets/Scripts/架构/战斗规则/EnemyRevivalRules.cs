@@ -52,6 +52,19 @@ namespace GameArchitecture
             return true;
         }
 
+        public bool InterruptReviving(long revision)
+        {
+            if (revision != Revision || Phase != EnemyLifePhase.Reviving)
+            {
+                return false;
+            }
+            // 仍然是同一份延续生命。废弃旧起身完成回调，重新落地后才允许排定等待。
+            Phase = EnemyLifePhase.Dying;
+            Deadline = double.MaxValue;
+            Revision++;
+            return true;
+        }
+
         public bool CompleteRevival(long revision)
         {
             if (revision != Revision || Phase != EnemyLifePhase.Reviving)

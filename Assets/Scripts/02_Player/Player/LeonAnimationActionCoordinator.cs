@@ -42,7 +42,9 @@ public enum WeaponTransactionPhase
     Cancelled,
     TransitioningHolsterToEquip,
     TransitioningHolsterToKnifeTake,
-    TransitioningKnifeHideToEquip
+    TransitioningKnifeHideToEquip,
+    PlayingThrow,
+    WaitingForThrowExit
 }
 
 /// <summary>
@@ -409,7 +411,44 @@ public class LeonAnimationActionCoordinator : MonoBehaviour, ILeonWeaponTransact
     bool ILeonWeaponTransactionHost.CheckWeaponRequestAllowed(ActionKind kind) => CheckActionConflict(kind) == RejectionReason.None;
     int ILeonWeaponTransactionHost.AllocateNextTransactionId() => nextTxId++;
     bool ILeonWeaponTransactionHost.IsFromOwnedAnimator(Animator source) => IsFromThisAnimator(source);
-    bool ILeonWeaponTransactionHost.IsGunWeaponType(WeaponType weapon) => IsGunWeapon(weapon);
+    bool ILeonWeaponTransactionHost.IsGunWeaponType(WeaponType weapon) => IsGunWeapon(weapon) || ProjectileBase.IsThrowable(weapon);
+    internal bool HasActiveThrowable
+    {
+        get
+        {
+            LeonWeaponTransactionModule module = EnsureWeaponTxModule();
+            return module.HasActiveWeaponAction && (module.CurrentPhase == WeaponTransactionPhase.PlayingThrow
+                || module.CurrentPhase == WeaponTransactionPhase.WaitingForThrowExit);
+        }
+    }
+
+    internal bool RequestThrow(WeaponType weapon)
+    {
+        return ProjectileBase.IsThrowable(weapon) && EnsureWeaponTxModule().RequestThrow(weapon);
+    }
+
+    internal void CancelUnreleasedThrow()
+    {
+        EnsureWeaponTxModule().CancelThrow();
+    }
+
+    void ILeonWeaponTransactionHost.CommitThrowableRelease()
+    {
+        LeonWeaponHandler handler = GetComponent<LeonWeaponHandler>();
+        if (handler != null)
+        {
+            handler.CommitThrowableRelease();
+        }
+    }
+
+    void ILeonWeaponTransactionHost.FinishThrowable()
+    {
+        LeonWeaponHandler handler = GetComponent<LeonWeaponHandler>();
+        if (handler != null)
+        {
+            handler.FinishThrowable();
+        }
+    }
     bool ILeonWeaponTransactionHost.IsLongGunWeaponType(WeaponType weapon) => IsLongGunWeapon(weapon);
     bool ILeonWeaponTransactionHost.HasNativeW870ReloadOwner(WeaponType sourceWeaponType) => w870ReloadModule.OwnsReload(sourceWeaponType, driver);
     bool ILeonWeaponTransactionHost.IsW870StageStartOrLoop() => driver != null && driver.W870Stage is W870ReloadStage.Start or W870ReloadStage.Loop;
@@ -420,6 +459,14 @@ public class LeonAnimationActionCoordinator : MonoBehaviour, ILeonWeaponTransact
         if (driver != null)
         {
             driver.BeginWeaponAction(type);
+        }
+    }
+
+    void ILeonWeaponTransactionHost.ExitInterruptedThrowableSwitchOnDriver()
+    {
+        if (driver != null)
+        {
+            driver.ExitInterruptedThrowableSwitch();
         }
     }
 
@@ -1471,6 +1518,15 @@ public class LeonAnimationActionCoordinator : MonoBehaviour, ILeonWeaponTransact
         return EnsureWeaponTxModule().CanPrepareKnifeGuard(isActiveAndEnabled && driver != null && driver.IsValid);
     }
 
+    internal bool TryInterruptReloadForSwitch()
+    {
+        if (HasActiveFullBodyAction || !HasActiveWeaponAction || HasPendingWeaponSwitch || WaitingForWeaponExit)
+        {
+            return false;
+        }
+        return InterruptReloadForFullBodyAction();
+    }
+
     public bool AsKnifeInterruptReload()
     {
         return InterruptReloadForFullBodyAction();
@@ -1519,6 +1575,15 @@ public class LeonAnimationActionCoordinator : MonoBehaviour, ILeonWeaponTransact
     void LateUpdate()
     {
         EnsureFullBodyTxModule().TryClearQTEAnimationVariantAfterFullBodyExit();
+        if (driver != null && driver.Animator != null && driver.Animator.isActiveAndEnabled && driver.Animator.speed > 0f)
+        {
+            float delta = Time.deltaTime;
+            if (driver.Animator.updateMode == AnimatorUpdateMode.UnscaledTime)
+            {
+                delta = Time.unscaledDeltaTime;
+            }
+            EnsureWeaponTxModule().TickThrowableSwitch(delta);
+        }
     }
 
     public bool AdvanceQTEPhase(int qteSessionId, FullBodyActionType nextAction)
@@ -1630,12 +1695,21 @@ public class LeonAnimationActionCoordinator : MonoBehaviour, ILeonWeaponTransact
 
     private static bool IsGunWeapon(WeaponType weapon)
     {
-        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        return weapon == WeaponType.Pistol
+            || weapon == WeaponType.Rifle
+            || weapon == WeaponType.Shotgun
+            || weapon == WeaponType.SpringfieldM1903
+            || weapon == WeaponType.RiotGun
+            || weapon == WeaponType.Stingray;
     }
 
     private static bool IsLongGunWeapon(WeaponType weapon)
     {
-        return weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        return weapon == WeaponType.Rifle
+            || weapon == WeaponType.Shotgun
+            || weapon == WeaponType.SpringfieldM1903
+            || weapon == WeaponType.RiotGun
+            || weapon == WeaponType.Stingray;
     }
 
     private static bool IsLegalQTETransition(FullBodyActionType current, FullBodyActionType next)

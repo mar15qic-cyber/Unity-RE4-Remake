@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using BehaviorDesigner.Runtime;
+using GameArchitecture;
 using Pathfinding;
 using UnityEngine;
 
@@ -9,6 +10,41 @@ using UnityEngine;
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Assembly-CSharp", "小刀敌人攻击段")]
 public sealed class KnifeEnemyAttackProfile
 {
+    // 从动作有效段取穿过身体中线附近的最远端点。预测与实际迈步共用同一剩余距离。
+    internal Vector3 LimitApproach(Vector3 travel, Vector3 separation, Vector3 scale)
+    {
+        if (!usePoseContact || contactSegments == null)
+        {
+            return travel;
+        }
+        Vector3 planar = Vector3.ProjectOnPlane(separation, Vector3.up);
+        float distance = planar.magnitude;
+        Vector3 direction = planar.normalized;
+        float advance = Vector3.Dot(travel, direction);
+        if (advance <= 0f)
+        {
+            return travel;
+        }
+
+        float extension = 0f;
+        foreach (var segment in contactSegments)
+        {
+            if (segment == null || segment.localEndPoints == null)
+            {
+                continue;
+            }
+            foreach (Vector3 point in segment.localEndPoints)
+            {
+                if (Mathf.Abs(point.x * scale.x) <= .24f + segment.radius)
+                {
+                    extension = Mathf.Max(extension, point.z * scale.z);
+                }
+            }
+        }
+        float allowed = Mathf.Max(0f, distance - Mathf.Max(.70f, extension));
+        return travel - direction * Mathf.Max(0f, advance - allowed);
+    }
+
     public const float RootSampleInterval = 1f / 30f;
     [Header("本招式的接触与招架")]
     [UnityEngine.Serialization.FormerlySerializedAs("可招架")]
@@ -90,6 +126,45 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
     internal const int ArmedFallingLeftLegHitDirection = 9;
     internal const int ArmedFallingRightLegHitDirection = 10;
     /// <summary>是否具有小刀攻击配置档集合。</summary>
+    internal float EstimatedWindup
+    {
+        get
+        {
+            if (host != null && host.UsesPitchfork)
+            {
+                return 1.6f;
+            }
+            if (chainsawBridge != null && standingAttackAnimationCount >= 2)
+            {
+                return 44f / 60f;
+            }
+            float earliest = float.PositiveInfinity;
+            var profiles = ActiveKnifeAttackProfiles;
+            if (profiles != null)
+            {
+                foreach (var profile in profiles)
+                {
+                    if (profile == null || profile.contactSegments == null)
+                    {
+                        continue;
+                    }
+                    foreach (var segment in profile.contactSegments)
+                    {
+                        if (segment != null && segment.begin > 0f)
+                        {
+                            earliest = Mathf.Min(earliest, segment.begin);
+                        }
+                    }
+                }
+            }
+            if (float.IsInfinity(earliest))
+            {
+                return .7f;
+            }
+            return earliest;
+        }
+    }
+
     public bool HasKnifeAttackProfiles
     {
         get
@@ -162,10 +237,61 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         }
     }
 
+    internal bool TryQueueDedicatedContact(float damage, Vector3 contact, double contactTime, bool whip, bool movingWhip = false)
+    {
+        if (Player == null || (!movingWhip && (!phaseFourAttackStarted || CurrentState != VillagerState.Attack)))
+        {
+            return false;
+        }
+        LeonCombat playerCombat = Player.GetComponent<LeonCombat>();
+        if (playerCombat == null || playerCombat.knifeModule == null || !playerCombat.knifeModule.Ready)
+        {
+            return false;
+        }
+        if (movingWhip)
+        {
+            if (CurrentState != VillagerState.Chase || !host.IsPhaseFourPlagaActive || host.HasActiveJaws)
+            {
+                return false;
+            }
+            KnifeIncomingAttackId++;
+        }
+        var incoming = CreateKnifeIncomingAttack(0, damage, contact, transform.forward);
+        incoming.movingWhip = movingWhip;
+        incoming.canParry = enableKnifeParry && chainsawBridge == null;
+        incoming.category = GameArchitecture.KnifeIncomingAttackCategory.OutwardDeflection;
+        incoming.attackOrigin = transform.position;
+        incoming.hasAttackOrigin = true;
+        incoming.playerPositionAtContact = Player.transform.position;
+        incoming.hasPlayerPositionAtContact = true;
+        incoming.playerForwardAtContact = Player.transform.forward;
+        incoming.hasPlayerFacingAtContact = true;
+        incoming.contactTime = contactTime;
+        if (whip)
+        {
+            incoming.contactEvidence = "鞭条源帧扫掠与玩家胶囊接触";
+        }
+        else
+        {
+            incoming.contactEvidence = "草叉突刺命中窗与叉杆投影接触";
+        }
+        if (movingWhip)
+        {
+            incoming.contactEvidence = "追击自然甩动骨链扫掠";
+            playerCombat.knifeModule.ResolveIncomingAttack(incoming);
+        }
+        else
+        {
+            playerCombat.knifeModule.CommitIncomingAttack(incoming);
+        }
+        return true;
+    }
+
     private KnifeIncomingAttackContext CreateKnifeIncomingAttack(int segment, float damage, Vector3 contact, Vector3 direction)
     {
         global::KnifeIncomingAttackContext createdValue2 = new KnifeIncomingAttackContext();
         createdValue2.attacker = host;
+        createdValue2.sourceIdentity = ActionCoordinator.Identity;
         createdValue2.attackId = KnifeIncomingAttackId;
         createdValue2.attackSegment = segment;
         createdValue2.damage = damage;
@@ -400,7 +526,12 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
     internal bool ReadPendingTripOver => pendingTripOver;
 
     private bool attackFinished;
-    internal bool ReadAttackFinished => attackFinished;
+    private bool phaseFourAttackStarted;
+    private GameArchitecture.ActionHandle whipParryReaction;
+    private float whipParryDistance;
+    internal bool HasActiveWhipParryReaction => whipParryReaction.Valid
+        && CurrentState == VillagerState.Staggered && ActionCoordinator.CurrentHandle == whipParryReaction;
+    internal bool ReadAttackFinished => attackFinished || (phaseFourAttackStarted && !host.IsPhaseFourMeleeAttackActive);
 
     private bool hitFinished;
     internal bool ReadHitFinished => hitFinished;
@@ -433,6 +564,7 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
     internal bool ReadCurrentStandingStaggerBodyTechnique => currentStandingStaggerBodyTechnique;
 
     private float bodyTechniqueWindowEndTime;
+    private float pendingFlashDuration;
     internal float ReadBodyTechniqueWindowEndTime => bodyTechniqueWindowEndTime;
 
     /// <summary>是否延后的站立命中完成。</summary>
@@ -563,6 +695,29 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
     {
         get
         {
+            if (host.HasActiveJaws)
+            {
+                if (host.CanStartAcidSpit(PlayerDistance))
+                {
+                    return 7f;
+                }
+                // 0202 的第 72 帧虫头前伸约 2.7 米，实际命中仍由四个颚端扫掠确认。
+                return 2.7f;
+            }
+            if (host.IsPhaseFourPlagaActive)
+            {
+                // 0100、0105 正面扫掠均覆盖 2.4 米。低位目标仍需进入 0106 的近距交集。
+                if (Player != null && Player.transform.position.y <= transform.position.y - 0.5f)
+                {
+                    return 1.5f;
+                }
+                return 2.4f;
+            }
+            if (host.UsesPitchfork)
+            {
+                return VillagerController.PitchforkStartRange;
+            }
+
             float calibratedRange = CalibratedStandingAttackRange();
             if (calibratedRange > 0f)
             {
@@ -758,8 +913,166 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         ApplyIncomingDamage(damage, hitPoint, hitboxType, hitNormal, false, out _);
     }
 
+    internal void TakeBlastDamage(float damage, Vector3 center, Vector3 hitPoint, float strength, bool heavy)
+    {
+        Vector3 outward = Vector3.ProjectOnPlane(transform.position - center, Vector3.up);
+        if (outward.sqrMagnitude <= 0.0001f)
+        {
+            outward = -transform.forward;
+        }
+
+        outward.Normalize();
+        Vector3 source = transform.position - outward;
+        float before = currentHealth;
+        ApplyIncomingDamage(
+            damage,
+            hitPoint,
+            HitboxType.Chest,
+            outward,
+            true,
+            out _,
+            source,
+            GameArchitecture.EnemyLethalDamageSourceKind.Explosive);
+        if (IsQTEControlled || host.IsNavigationTraversalProtected || currentHealth >= before)
+        {
+            return;
+        }
+
+        if (IsDead)
+        {
+            if (!NativeDeathActive)
+            {
+                BeginTerminalDirectionalKnockdown(source, strength, false, 0, outward, true);
+            }
+
+            return;
+        }
+
+        if (HealthModule.LifePhase == GameArchitecture.EnemyLifePhase.Dying
+            || HealthModule.LifePhase == GameArchitecture.EnemyLifePhase.Reviving)
+        {
+            if (heavy || strength >= 0.55f)
+            {
+                InterruptRevivalOnHeavyHit(source);
+            }
+            return;
+        }
+        bool commonVillager = missionEnemyType == MissionEnemyType.Ganado;
+        if (strength >= 0.55f && (commonVillager || heavy)
+            && BeginNativeKnockdown(source, false, strength, false, 0, outward, true))
+        {
+            if (commonVillager && !host.IsPhaseFourPlagaActive)
+            {
+                host.ReleaseWeaponForTransformation();
+            }
+            return;
+        }
+
+        int level = 0;
+        if (strength >= 0.25f)
+        {
+            level = 2;
+        }
+
+        QueueThrowableStandingReaction(source, level, 0f);
+    }
+
+    internal void ApplyFlashReaction(float duration, Vector3 source)
+    {
+        if (duration <= 0f || missionEnemyType != MissionEnemyType.Ganado || IsDead
+            || IsQTEControlled || host.IsNavigationTraversalProtected)
+        {
+            return;
+        }
+
+        // 抓取尚未建立配对时，先归还动作凭证和攻击名额，再由协调器审批闪光硬直。
+        if (HasGrabWindup || nativeCombatPhase == NativeCombatPhase.GrabRecovery)
+        {
+            CancelNativeCombat(true);
+        }
+        if (NativeCombatActive)
+        {
+            return;
+        }
+
+        float remaining = bodyTechniqueWindowEndTime - Time.time;
+        QueueThrowableStandingReaction(source, 1, Mathf.Max(duration, remaining));
+    }
+
+    private void QueueThrowableStandingReaction(Vector3 source, int level, float flashDuration)
+    {
+        PhaseFourHitRegion = HitboxType.Chest;
+        PhaseFourHitAngle = 0f;
+        PhaseFourHeavyHit = false;
+        pendingHit = true;
+        hitFinished = false;
+        pendingTripOver = false;
+        pendingCrawl = false;
+        pendingStandingStagger = true;
+        pendingStandingStaggerBodyTechnique = flashDuration > 0f;
+        pendingFlashDuration = flashDuration;
+        ClearNativeBodyReaction();
+        if (flashDuration > 0f && UsesNativeBodyTechnique)
+        {
+            pendingNativeBodyReaction = NativeBodyReaction.HeadStagger;
+        }
+        pendingHitDirection = 5;
+        pendingStaggerDirection = ResolveStaggerDirection(source - transform.position, transform.position, source);
+        pendingStaggerLevel = level;
+        AnimationPresenter.SetBoolean(HashATK, false);
+        StopAndClearMovement();
+        ActionCoordinator.RequestAction(GameArchitecture.ActionKind.HitReaction, "投掷物受击");
+    }
+
     private void ApplyIncomingDamage(float damage, Vector3 hitPoint, HitboxType hitboxType, Vector3 hitNormal,
-        bool deferReaction, out bool collapse)
+        bool deferReaction, out bool collapse, Vector3 explicitSource = default,
+        GameArchitecture.EnemyLethalDamageSourceKind explicitLethalSource = GameArchitecture.EnemyLethalDamageSourceKind.Standard)
+    {
+        float healthBefore = currentHealth;
+        bool previouslyControlled = IsQTEControlled;
+        ResolveIncomingDamage(damage, hitPoint, hitboxType, hitNormal, deferReaction, out collapse, explicitSource, explicitLethalSource);
+        if (!deferReaction && !previouslyControlled && currentHealth < healthBefore)
+        {
+            PresentDamageVoice(hitboxType, collapse);
+        }
+    }
+
+    internal string CurrentImpactGrade()
+    {
+        if (IsDead || nativeCombatPhase == NativeCombatPhase.Falling || nativeCombatPhase == NativeCombatPhase.Landing)
+        {
+            return "L";
+        }
+        if (pendingHit || pendingTripOver || pendingCrawl || pendingNativeBodyReaction != NativeBodyReaction.None ||
+            currentNativeBodyReaction != NativeBodyReaction.None)
+        {
+            return "M";
+        }
+        return "S";
+    }
+
+    private void PresentDamageVoice(HitboxType part, bool collapsed)
+    {
+        if (IsDead || currentHealth <= 0f || IsQTEControlled || AnimationPresenter == null)
+        {
+            return;
+        }
+        string grade = CurrentImpactGrade();
+        string intensity = "Light";
+        if (collapsed || grade == "L")
+        {
+            intensity = "Heavy";
+        }
+        else if (grade == "M")
+        {
+            intensity = "Medium";
+        }
+        AnimationPresenter.PlayDamageVoice(part, intensity);
+    }
+
+    private void ResolveIncomingDamage(float damage, Vector3 hitPoint, HitboxType hitboxType, Vector3 hitNormal,
+        bool deferReaction, out bool collapse, Vector3 explicitSource,
+        GameArchitecture.EnemyLethalDamageSourceKind explicitLethalSource)
     {
         collapse = false;
         float diagHealthBefore = currentHealth;
@@ -778,8 +1091,30 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             DiagLog("伤害入口", $"伤害={damage:F1}, 部位={hitboxType}, 命中前生命={diagHealthBefore:F1}, 比例={diagRatioBefore:F3}");
         }
 
-        if (TryInterceptLethalRevival(damage, hitPoint))
+        if (damage >= currentHealth && damage > 0f && !IsDeadForModule)
         {
+            GameArchitecture.EnemyLethalDamageSourceKind sourceKind = explicitLethalSource;
+            if (sourceKind == GameArchitecture.EnemyLethalDamageSourceKind.Standard && hitboxType == HitboxType.Head)
+            {
+                sourceKind = GameArchitecture.EnemyLethalDamageSourceKind.Headshot;
+            }
+
+            bool suppressDismemberment;
+            if (host != null && host.TryInterceptPhaseFourLethalMutation(damage, sourceKind, out suppressDismemberment))
+            {
+                UpdateHealthAnimationParameter();
+                return;
+            }
+        }
+
+        bool canAttemptRevival = host == null || !host.HasPhaseFourPlagaMutatedInRental;
+        if (canAttemptRevival && TryInterceptLethalRevival(damage, hitPoint))
+        {
+            // 远程补拔会申请新动作编号，濒死成立后先交还持械动作，避免复起反复重启。
+            if (host != null && host.PhaseFourRangedHost != null)
+            {
+                host.ReleaseWeaponForTransformation();
+            }
             UpdateHealthAnimationParameter();
             return;
         }
@@ -822,7 +1157,11 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             // BeginDeath 自身持有一次性保护，行为树后续重复请求不会重复掉落或计数。
             var windowTraversal = host.ArchitectureReadSpecialTraversal;
             Vector3 impactSource = hitPoint - hitNormal;
-            if (Player != null)
+            if (explicitSource != default)
+            {
+                impactSource = explicitSource;
+            }
+            else if (Player != null)
             {
                 impactSource = Player.transform.position;
             }
@@ -832,7 +1171,7 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
                 return;
             }
             BeginDeath();
-            if (revivedBeforeHit && !IsQTEControlled && !NativeDeathActive)
+            if (explicitSource == default && revivedBeforeHit && !IsQTEControlled && !NativeDeathActive)
             {
                 Vector3 away = Vector3.ProjectOnPlane(hitNormal, Vector3.up);
                 Vector3 source = transform.position - away;
@@ -862,17 +1201,6 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         }
 
         BecomeFullyAwareOfPlayer();
-        // 非致命伤根据受击部位播放对应语音
-        ZombieVoiceType voiceType = hitboxType switch
-        {
-            HitboxType.Head => ZombieVoiceType.Headshot,
-            HitboxType.LeftArm or HitboxType.RightArm or HitboxType.LeftLeg or HitboxType.RightLeg => ZombieVoiceType.LimbHit,
-            _ => ZombieVoiceType.Hurt
-        };
-        if (currentHealth < diagHealthBefore)
-        {
-            PlayVoice(voiceType);
-        }
         float poiseMultiplier = hitboxType switch
         {
             HitboxType.Head => 1.4f,
@@ -965,7 +1293,13 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
                 || (isLegHit && (damage >= sawmanSingleLegShotKneelDamage || accumulatedLegDamage >= sawmanLegAccumulatedKneelDamage)));
         float resolvedReactionThreshold = ResolveHitReactionThreshold();
         // 是否应当反应（电锯人腿部/跪地累计达标时直接绕过 60 通用韧性门，避免打腿仍需十几枪）。
-        bool shouldReact = shouldEnterCrawl
+        // 已明确为强受击的追加命中可以接替普通轻击，不必再次攒满失衡值。
+        bool forcedHeavyStagger = forcedNextHitDirection == 5;
+        bool upgradeStandingHit = forcedHeavyStagger && host != null && HasUnfinishedStandingHit
+            && missionEnemyType == MissionEnemyType.Ganado && !IsQTEControlled
+            && !pendingCrawl && !permanentCrawl && !host.IsNavigationTraversalProtected
+            && pendingStaggerLevel < 2 && pendingHitDirection != ArmedDisarmHitDirection;
+        bool shouldReact = shouldEnterCrawl || upgradeStandingHit
             || (Time.time >= hitReactionImmuneUntil && (sawmanKneelReady || accumulatedPoiseDamage >= resolvedReactionThreshold));
         if (CanLogMovementDiagnostic)
         {
@@ -982,7 +1316,6 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             return;
         }
 
-        bool forcedHeavyStagger = forcedNextHitDirection == 5;
         // criticalStandingStagger（是否暴击站立硬直）：使用位置：EnemyCombatModule.TakeDamage(float, Vector3, HitboxType, Vector3)。
         bool armedStandingHit = standingWeaponAttackStartRange > 0f && !pendingCrawl
             && !IsQTEControlled && forcedNextHitDirection < 0;
@@ -995,9 +1328,13 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             && !sawmanKneelStagger
             && !disarm && !forcedHeavyStagger && !pendingCrawl && !isLegHit
             && (criticalStandingStagger || damage >= 45f || hitboxType == HitboxType.Head);
-        bool repeatChestHit = hitboxType == HitboxType.Chest && HasUnfinishedStandingHit
-            && !shouldEnterCrawl && forcedNextHitDirection < 0 && !IsQTEControlled;
-        if (repeatChestHit && (!criticalStandingStagger || pendingStandingStagger))
+        bool continuingHit = HasUnfinishedStandingHit && !shouldEnterCrawl && !pendingCrawl
+            && forcedNextHitDirection < 0 && !IsQTEControlled;
+        bool strongerReaction = criticalStandingStagger || sawmanHeavyStagger || sawmanKneelStagger || disarm;
+        bool protectedReaction = pendingStandingStagger || pendingStaggerLevel >= 2
+            || pendingHitDirection == ArmedDisarmHitDirection
+            || currentNativeBodyReaction != NativeBodyReaction.None || pendingNativeBodyReaction != NativeBodyReaction.None;
+        if (continuingHit && (!strongerReaction || (protectedReaction && !disarm && !sawmanKneelStagger)))
         {
             // 行为树仍在等待当前动作的结束通知。普通追击命中只结算韧性和免疫间隔。
             accumulatedPoiseDamage = 0f;
@@ -1103,17 +1440,30 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             pendingStandingStaggerBodyTechnique = false;
         }
 
-        MarkDamageReactionPending(shouldEnterCrawl);
-        if (repeatChestHit && criticalStandingStagger)
+        MarkDamageReactionPending(shouldEnterCrawl, hitboxType, resolvedSource);
+        if (upgradeStandingHit || (continuingHit && strongerReaction))
         {
             // 已在受击任务中时，行为树不会再次调用 OnStart，需要立即进入新的硬直状态。
-            ActionCoordinator.RequestAction(GameArchitecture.ActionKind.HitReaction, "躯干追击触发暴击硬直");
+            ActionCoordinator.RequestAction(GameArchitecture.ActionKind.HitReaction, "追加命中升级受击动作");
         }
     }
 
-    private void MarkDamageReactionPending(bool shouldEnterCrawl)
+    internal HitboxType PhaseFourHitRegion { get; private set; } = HitboxType.Chest;
+
+    internal float PhaseFourHitAngle { get; private set; }
+    internal bool PhaseFourHeavyHit { get; private set; }
+
+    private void MarkDamageReactionPending(bool shouldEnterCrawl, HitboxType hitboxType, Vector3 source)
     {
         pendingCrawl = pendingCrawl || shouldEnterCrawl;
+        PhaseFourHitRegion = hitboxType;
+        PhaseFourHeavyHit = pendingStandingStagger || pendingStaggerLevel >= 2;
+        PhaseFourHitAngle = 0f;
+        if (source != default)
+        {
+            Vector3 local = transform.InverseTransformDirection(source - transform.position);
+            PhaseFourHitAngle = Mathf.Atan2(local.x, local.z) * Mathf.Rad2Deg;
+        }
         pendingHit = true;
         hitFinished = false;
         accumulatedPoiseDamage = 0f;
@@ -1227,7 +1577,12 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         forcedNextHitDirection = 5;
         try
         {
+            float before = currentHealth;
             TakeDamage(damage, hitPoint, HitboxType.Chest);
+            if (currentHealth > 0f && currentHealth < before)
+            {
+                InterruptRevivalOnHeavyHit(transform.position + transform.forward);
+            }
         }
         finally
         {
@@ -1331,6 +1686,11 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         if (UsesSawmanHitToughness())
         {
             multiplier = Mathf.Max(1f, sawmanHitReactionThresholdMultiplier);
+        }
+        else if (HealthModule != null && HealthModule.LifePhase == GameArchitecture.EnemyLifePhase.Revived)
+        {
+            // 与既有复起部位失衡倍率一致，不再通过恢复额外生命延长战斗。
+            multiplier = 2f;
         }
         else
         {
@@ -1509,6 +1869,7 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             receiverValue20.ReleaseCombatReservation(host);
         }
 
+        host.InterruptDedicatedWeaponPose(false);
         SetObservableState(VillagerState.Staggered);
         currentNativeBodyReaction = pendingNativeBodyReaction;
         pendingNativeBodyReaction = NativeBodyReaction.None;
@@ -1517,7 +1878,11 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         if (currentStandingStaggerBodyTechnique)
         {
             float window;
-            if (UsesSawmanHitToughness())
+            if (pendingFlashDuration > 0f)
+            {
+                window = pendingFlashDuration;
+            }
+            else if (UsesSawmanHitToughness())
             {
                 window = eliteBodyTechniqueWindow;
             }
@@ -1533,13 +1898,15 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             bodyTechniqueWindowEndTime = 0f;
         }
 
+        pendingFlashDuration = 0f;
         deferredStandingHitCompletion = false;
         // 分支选出的敌人移动模式的完全已停止。
         global::EnemyMovementMode selectedValue23;
         if (pendingStandingStagger)
         {
             // 重冲击与体术兜底硬直需要保留动作根位移与外部击退，避免原地踏步。
-            if (pendingHitDirection == 5 || pendingStaggerLevel >= 2)
+            if (pendingHitDirection == 5 || pendingStaggerLevel >= 2
+                || host.PhaseFourRangedHost != null || host.IsPhaseFourPlagaActive)
             {
                 selectedValue23 = EnemyMovementMode.ActionRootMotion;
             }
@@ -1639,6 +2006,9 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
 
         bool shouldBlendStandingStaggerRecovery = pendingStandingStagger;
         ClearNativeBodyReaction();
+        PhaseFourHitRegion = HitboxType.Chest;
+        PhaseFourHitAngle = 0f;
+        PhaseFourHeavyHit = false;
         pendingHit = false;
         hitFinished = false;
         pendingTripOver = false;
@@ -1711,6 +2081,9 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         pendingHitDirection = 0;
         pendingStaggerDirection = 0;
         pendingStaggerLevel = 1;
+        PhaseFourHitRegion = HitboxType.Chest;
+        PhaseFourHitAngle = 0f;
+        PhaseFourHeavyHit = false;
         pendingHit = true;
         hitFinished = false;
         skipNextStaggerTriggerPresentation = true;
@@ -1998,6 +2371,19 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         SnapToGround();
     }
 
+    internal bool TryResolvePitchforkAssist(Vector3 point, float damage)
+    {
+        if (rearAssistSession == 0)
+        {
+            return false;
+        }
+        if (Player != null && Player.TryGetComponent<IPlayerQTEGateway>(out var gateway))
+        {
+            gateway.CommitRearHelperHit(host, rearAssistSession, damage, point, -transform.forward);
+        }
+        return true;
+    }
+
     private int rearAssistSession;
     internal bool BeginAttack()
     {
@@ -2012,6 +2398,47 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         {
             return TryBeginGrabAttack(Player, QTEKind.FrontGrab);
         }
+
+        bool useDedicatedMelee = (rearAssistSession == 0 || host.UsesPitchfork) && activeSiegeDoor == null
+            && (host.UsesPitchfork || host.PhaseFourRangedHost is GameArchitecture.IEnemyPhaseFourMeleeHost || host.IsPhaseFourPlagaActive);
+        if (useDedicatedMelee)
+        {
+            // 切换状态会签发新动作编号，必须用切换后的凭证启动专用动画和命中窗。
+            VillagerState previousState = CurrentState;
+            SetObservableState(VillagerState.Attack);
+            if (!host.TryStartPhaseFourMeleeAttack(PlayerDistance, ActionCoordinator.CurrentHandle))
+            {
+                SetObservableState(previousState);
+                return false;
+            }
+
+            KnifeIncomingAttackId++;
+            CaptureAttackRecoveryAnchor();
+            ActionCoordinator.ExitCombatOccupancy();
+            StopAndClearMovement();
+            SetMovementMode(EnemyMovementMode.FullyStopped);
+            attackFinished = false;
+            phaseFourAttackStarted = true;
+            if (rearAssistSession == 0 && enableKnifeParry && Player != null)
+            {
+                float contactSeconds = host.ReadParryContactSeconds();
+                LeonCombat playerCombat = Player.GetComponent<LeonCombat>();
+                if (contactSeconds > 0f && playerCombat != null && playerCombat.knifeModule != null && playerCombat.knifeModule.Ready)
+                {
+                    var prompt = CreateKnifeIncomingAttack(0, attackDamage, transform.position + Vector3.up, transform.forward);
+                    prompt.canParry = true;
+                    prompt.category = GameArchitecture.KnifeIncomingAttackCategory.OutwardDeflection;
+                    prompt.expectedContactTime = Time.timeAsDouble + contactSeconds;
+                    playerCombat.knifeModule.RegisterIncomingAttackPrompt(prompt);
+                }
+            }
+            attackRecoveryPending = true;
+            lastAttackTime = Time.time;
+            FacePlayerImmediately();
+            PlayVoice(ZombieVoiceType.Attack);
+            return true;
+        }
+
         int attackIndex;
         if (chainsawBridge != null)
         {
@@ -2020,7 +2447,15 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             {
                 attackDistance = Vector3.Distance(transform.position, activeSiegeDoor.PassageCenter);
             }
-            attackIndex = chainsawBridge.SelectAttackIndex(attackDistance, standingAttackAnimationCount);
+            if (rearAssistSession > 0 && standingAttackAnimationCount >= 2)
+            {
+                // 协攻使用首个接触标记在第 44 帧的单击，避免随机长动作跨过配对结束点。
+                attackIndex = 1;
+            }
+            else
+            {
+                attackIndex = chainsawBridge.SelectAttackIndex(attackDistance, standingAttackAnimationCount);
+            }
         }
         else
         {
@@ -2031,6 +2466,7 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             }
         }
 
+        phaseFourAttackStarted = false;
         KnifeIncomingAttackId++;
         CaptureAttackRecoveryAnchor();
         ActionCoordinator.ExitCombatOccupancy();
@@ -2071,6 +2507,7 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             return false;
         }
 
+        phaseFourAttackStarted = false;
         KnifeIncomingAttackId++;
         ActionCoordinator.ExitCombatOccupancy();
         StopAndClearMovement();
@@ -2125,7 +2562,13 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             EnemyAIManager.Instance.ReleaseAttack(host, ActionCoordinator.CurrentHandle);
         }
 
+        if (phaseFourAttackStarted && host.IsPhaseFourMeleeAttackActive)
+        {
+            host.CancelPhaseFourMeleeAttack(ActionCoordinator.CurrentHandle);
+        }
+
         attackFinished = true;
+        phaseFourAttackStarted = false;
         // 行为树停用与场景卸载只能结束动作，不能再访问玩家、贴地或发起追击。
         if (!ActionCoordinator.CanReceiveRequest || !host.isActiveAndEnabled || !isActiveAndEnabled || !gameObject.activeInHierarchy || !gameObject.scene.isLoaded || behaviorTree == null || !behaviorTree.isActiveAndEnabled)
         {
@@ -2288,6 +2731,29 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
             return false;
         }
 
+        if (!crawlPose && player.TryGetComponent<IPlayerQTEGateway>(out var pair) && pair.IsRearHelper(host))
+        {
+            // 保留协攻者迈步接近的空间，避免直接停在最远出手半径上。
+            float approachRange = 1.38f;
+            if (host.UsesPitchfork)
+            {
+                approachRange = 2.55f;
+            }
+            else if (standingWeaponAttackStartRange > 2f && chainsawBridge == null)
+            {
+                approachRange = 2.48f;
+            }
+            if (HorizontalSwingDistance(player) > approachRange)
+            {
+                return false;
+            }
+        }
+
+        if (!crawlPose && (host.UsesPitchfork || host.IsPhaseFourPlagaActive))
+        {
+            return HorizontalSwingDistance(player) <= StandingAttackStartRange;
+        }
+
         float calibratedRange = CalibratedStandingAttackRange();
         if (!crawlPose && calibratedRange > 0f)
         {
@@ -2316,6 +2782,11 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
         }
 
         // exitRange（退出范围）：保存 Mathf.Max(float, float) 的返回结果，供当前步骤使用。使用位置：EnemyCombatModule.IsPlayerWithinCombatHoldRange()。
+        if (!crawlPose && (host.UsesPitchfork || host.IsPhaseFourPlagaActive))
+        {
+            return HorizontalSwingDistance(player) <= StandingAttackStartRange + 0.25f;
+        }
+
         if (!crawlPose && standingWeaponAttackStartRange > 0f)
         {
             return HorizontalSwingDistance(player) <= standingWeaponAttackStartRange + 0.25f;
@@ -2760,6 +3231,10 @@ public sealed partial class EnemyCombatModule : MonoBehaviour, IEnemyTacticalCom
 
     internal void HandleOnParryWindowOpen()
     {
+        if (phaseFourAttackStarted)
+        {
+            return;
+        }
         if (IsDead || IsQTEControlled || (CurrentState != VillagerState.Attack && CurrentState != VillagerState.CrawlAttack))
         {
             return;
@@ -2858,7 +3333,7 @@ LeonController player = Player;
 
     internal void TryApplyAttackHit(int hitIndex)
     {
-        if (UsesKnifeContactTimeline)
+        if (phaseFourAttackStarted || UsesKnifeContactTimeline)
         {
             // 旧事件只报告标记，逐帧轨迹是普通攻击的唯一接触入口。
             return;
@@ -3067,18 +3542,27 @@ global::KnifeEnemyAttackProfile normalConfiguration;
 
     internal void ApplyKnifeParryStagger(bool perfect)
     {
+        BeginStandingRecoil(perfect, "小刀弹反接触");
+    }
+
+    internal void BeginStandingRecoil(bool perfect, string reason)
+    {
         standingParryWindowOpen = false;
         HandleOnParryWindowClose();
         attackFinished = true;
         attackRecoveryPending = false;
+        PhaseFourHitRegion = HitboxType.Chest;
+        PhaseFourHitAngle = 0f;
+        PhaseFourHeavyHit = false;
         pendingHit = true;
         hitFinished = false;
         pendingCrawl = false;
         pendingTripOver = false;
         pendingStandingStagger = !UsesNativeBodyTechnique;
         ClearNativeBodyReaction();
-        pendingStandingStaggerBodyTechnique = perfect && !UsesNativeBodyTechnique;
-        if (perfect && UsesNativeBodyTechnique)
+        bool allowTechnique = perfect && !host.IsPhaseFourPlagaActive;
+        pendingStandingStaggerBodyTechnique = allowTechnique && !UsesNativeBodyTechnique;
+        if (allowTechnique && UsesNativeBodyTechnique)
         {
             pendingNativeBodyReaction = NativeBodyReaction.PerfectParry;
         }
@@ -3127,12 +3611,50 @@ global::KnifeEnemyAttackProfile normalConfiguration;
         SetMovementMode(EnemyMovementMode.FullyStopped);
         StopAndClearMovement();
         // 接触已经确认，同帧经动作协调器提交敌人反应，不等待行为树下一次轮询。
-        ActionCoordinator.RequestAction(GameArchitecture.ActionKind.HitReaction, "小刀弹反接触");
+        bool whipContact = host.IsPhaseFourPlagaActive && !host.HasActiveJaws
+            && (CurrentState == VillagerState.Chase || (phaseFourAttackStarted && host.ReadParryContactSeconds() > 0f));
+        var reaction = ActionCoordinator.RequestAction(GameArchitecture.ActionKind.HitReaction, reason);
+        whipParryReaction = default;
+        if (whipContact && reaction.HasAccept && Player != null)
+        {
+            whipParryReaction = reaction.Handle;
+            Vector3 offset = Player.transform.position - transform.position;
+            whipParryDistance = Vector3.ProjectOnPlane(offset, Vector3.up).magnitude;
+        }
+    }
+
+    internal Vector3 AdjustWhipParryTravel(Vector3 movement)
+    {
+        if (!HasActiveWhipParryReaction || Player == null)
+        {
+            return movement;
+        }
+        Vector3 offset = Player.transform.position - transform.position;
+        return LimitWhipParryAdvance(movement, offset, whipParryDistance);
+    }
+
+    internal static Vector3 LimitWhipParryAdvance(Vector3 movement, Vector3 offset, float separation)
+    {
+        // 6360 向前踉跄，受挡后不能继续挤进刚被格开的鞭条内侧。保留侧移、后退和玩家让出的空间。
+        Vector3 planar = Vector3.ProjectOnPlane(offset, Vector3.up);
+        float distance = planar.magnitude;
+        if (distance <= 0.0001f || separation <= 0f)
+        {
+            return movement;
+        }
+        Vector3 towardPlayer = planar / distance;
+        float advance = Vector3.Dot(movement, towardPlayer);
+        float available = Mathf.Max(0f, distance - separation);
+        if (advance > available)
+        {
+            movement -= towardPlayer * (advance - available);
+        }
+        return movement;
     }
 
     internal void UpdateStandingAttackHitFallback()
     {
-        if (UsesKnifeContactTimeline)
+        if (phaseFourAttackStarted || UsesKnifeContactTimeline)
         {
             return;
         }
@@ -3338,6 +3860,9 @@ global::KnifeEnemyAttackProfile normalConfiguration;
     internal void ClearDeathCombatRequest()
     {
         ClearNativeBodyReaction();
+        PhaseFourHitRegion = HitboxType.Chest;
+        PhaseFourHitAngle = 0f;
+        PhaseFourHeavyHit = false;
         pendingHit = false;
         pendingCrawl = false;
         pendingStandUp = false;
@@ -3565,8 +4090,12 @@ global::KnifeEnemyAttackProfile normalConfiguration;
         ClearStandingMelee();
         ClearNativeBodyReaction();
         ResetKnifeContactTimeline();
+        pendingFlashDuration = 0f;
 
         crawlPose = false;
+        PhaseFourHitRegion = HitboxType.Chest;
+        PhaseFourHitAngle = 0f;
+        PhaseFourHeavyHit = false;
         pendingHit = false;
         pendingCrawl = false;
         pendingStandUp = false;
@@ -3600,7 +4129,10 @@ global::KnifeEnemyAttackProfile normalConfiguration;
         attackRecoveryRotation = Quaternion.identity;
         attackRecoveryPending = false;
         standUpStabilizationEndsAt = 0f;
+        phaseFourAttackStarted = false;
         KnifeIncomingAttackId = 0;
+        whipParryReaction = default;
+        whipParryDistance = 0f;
         currentKnifeAttackMove = 0;
         nativeDeathTrack = null;
         assassinationEndTime = 0f;

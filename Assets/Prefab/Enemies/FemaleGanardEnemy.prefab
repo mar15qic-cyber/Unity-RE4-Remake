@@ -284,6 +284,9 @@ PrefabInstance:
     - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 342ac4c65bfecc541a3a6e907b9f6e56, type: 3}
       insertIndex: -1
       addedObject: {fileID: 1008472928998434185}
+    - targetCorrespondingSourceObject: {fileID: 919132149155446097, guid: 342ac4c65bfecc541a3a6e907b9f6e56, type: 3}
+      insertIndex: -1
+      addedObject: {fileID: 3451991643482937093}
     - targetCorrespondingSourceObject: {fileID: -3633774338609904743, guid: 342ac4c65bfecc541a3a6e907b9f6e56, type: 3}
       insertIndex: -1
       addedObject: {fileID: 8103800801192321700}
@@ -539,6 +542,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 0d04f1ac2dc5ff745b877c601ea8aec5, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  doorwayTraversal: {fileID: 3451991643482937093}
   maxHealth: 100
   attackDamage: 10
   attackCooldown: 2
@@ -622,12 +626,6 @@ MonoBehaviour:
   crawlDirectionTurnRate: 140
   actionSafetyTimeout: 4.5
   standUpStabilizationDuration: 0.18
-  enableAIDoorOpening: 1
-  doorOpenProbeDistance: 1.15
-  doorOpenProbeRadius: 1.35
-  doorOpenProbeAngle: 115
-  doorOpenProbeInterval: 0.35
-  pursuitIngressReleaseDepth: 0.42
   sightAngle: 110
   closeAwarenessRange: 1.25
   awarenessBuildDuration: 0.8
@@ -684,7 +682,6 @@ MonoBehaviour:
   enableMovementDiagnostic: 0
   diagnosticEnemyNumber: 0
   diagnosticWave: 0
-  door03TraversalRoute: {fileID: 0}
 --- !u!114 &5363151503499346434
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -932,6 +929,8 @@ MonoBehaviour:
     sourceOrigin: {x: 0, y: 0, z: 0}
     sourceRight: {x: 0, y: 0, z: 0}
     villagerRole: 
+  unarmedWindowCross: {fileID: 0}
+  unarmedWindowLand: {fileID: 0}
   controller: {fileID: 0}
   agent: {fileID: 0}
   animator: {fileID: 0}
@@ -982,6 +981,8 @@ MonoBehaviour:
   headBodyTechniqueThreshold: 30
   legBodyTechniqueThreshold: 16
   nativeCombatProfile: {fileID: 0}
+  nativeNearFrontGrabMaxDistance: 1.6
+  salvadorFaceDownRiseClip: {fileID: 0}
   host: {fileID: 5324716544513970092}
   knifeAttackConfiguration:
   - canParry: 1
@@ -1309,6 +1310,12 @@ MonoBehaviour:
       contactLocalStart: {x: 0, y: 0, z: 0}
       contactLocalEnd: {x: 0, y: 0, z: 0}
   standingWeaponAttackProfiles: []
+  sawmanKneelThreshold: 64
+  sawmanLegKneelContributionMultiplier: 1.75
+  sawmanHeadKneelContributionMultiplier: 0.54
+  sawmanBodyKneelContributionMultiplier: 0.45
+  sawmanSingleLegShotKneelDamage: 28
+  sawmanLegAccumulatedKneelDamage: 38
   standingWeaponAttackStartRange: 0
 --- !u!114 &4711429123570718872
 MonoBehaviour:
@@ -1412,6 +1419,27 @@ MonoBehaviour:
   groundLayer:
     serializedVersion: 2
     m_Bits: 4294967295
+  minStepInterval: 0.2
+--- !u!114 &3451991643482937093
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1090907639099867229}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6504a40362bf44ef9912a9291fffe88d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  hostBehaviour: {fileID: 5324716544513970092}
+  houseThreeRoute: {fileID: 0}
+  enableAIDoorOpening: 1
+  doorOpenProbeDistance: 1.15
+  doorOpenProbeRadius: 1.35
+  doorOpenProbeAngle: 115
+  doorOpenProbeInterval: 0.35
+  pursuitIngressReleaseDepth: 0.42
 --- !u!1 &2156425809124333054 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 2166212449929586930, guid: 342ac4c65bfecc541a3a6e907b9f6e56, type: 3}

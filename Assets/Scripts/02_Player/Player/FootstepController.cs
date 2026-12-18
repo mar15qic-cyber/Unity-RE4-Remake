@@ -64,6 +64,7 @@ public class FootstepController : MonoBehaviour
     public float grassRustleInterval = 0.85f;
 
     private LeonController controller;
+    internal bool IsSprintingForAudio => controller != null && controller.IsEffectiveSprinting;
     private Vector3 lastPosition;
     private float movementSpeed;
     private float lastMovementTime;
@@ -229,7 +230,7 @@ public class FootstepController : MonoBehaviour
         }
         else if (controller.IsEffectiveSprinting || movementSpeed >= runSpeedThreshold)
         {
-            sound = surfaceProfile.GetRunEvent(surface);
+            sound = surfaceProfile.GetRunEvent(surface, controller.IsEffectiveSprinting);
         }
         else
         {
@@ -394,7 +395,7 @@ public class FootstepController : MonoBehaviour
         AudioEventData sound;
         if (loopPace == NativeActionAudio.Pace.Run)
         {
-            sound = surfaceProfile.GetRunEvent(surface);
+            sound = surfaceProfile.GetRunEvent(surface, controller.IsEffectiveSprinting);
         }
         else if (loopPace == NativeActionAudio.Pace.Crouch)
         {

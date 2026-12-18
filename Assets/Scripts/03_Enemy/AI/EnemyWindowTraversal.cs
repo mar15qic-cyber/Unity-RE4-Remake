@@ -1626,6 +1626,10 @@ public partial class EnemyWindowTraversal : MonoBehaviour
     private void BeginDropLanding()
     {
         phase = TraversalPhase.DropLanding;
+        if (AudioManager.HasInstance)
+        {
+            AudioManager.Instance.PlayBodyGround(transform, false, Physics.DefaultRaycastLayers);
+        }
         phaseStartedTime = Time.time;
         // 分支选出的敌人通行动画资源库的生效的掉落落地。
         global::UnityEngine.AnimationClip selectedValue17;

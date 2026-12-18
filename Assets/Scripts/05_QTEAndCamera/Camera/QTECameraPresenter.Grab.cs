@@ -28,10 +28,21 @@ public sealed partial class QTECameraPresenter
         ReadGrabAnchors(out Vector3 leon, out Vector3 enemy);
         Vector3 focus = Vector3.Lerp(leon, enemy, 0.5f) - Vector3.up * 0.12f;
         Vector3 hips = GetBonePosition(playerHips, playerUpperChest, sessionContext.playerRoot, .75f);
+        Transform helper = null;
+        if (coordinator != null)
+        {
+            helper = coordinator.RearAssistantRoot;
+        }
+        Vector3 helperChest = default;
         bool sawCollapse = UsesSawFailureComposition && sourceFrame >= 464f;
         if (sessionContext.kind == QTEKind.RearGrab)
         {
             focus = Vector3.Lerp(focus, leon + sessionContext.playerRoot.forward * 0.25f, 0.32f);
+            if (helper != null)
+            {
+                helperChest = helper.position + Vector3.up * 1.28f;
+                focus = Vector3.Lerp(focus, helperChest, .38f);
+            }
         }
         else if (UsesSawFailureComposition)
         {
@@ -77,6 +88,16 @@ public sealed partial class QTECameraPresenter
             }
         }
         float horizontalDistance = Mathf.Clamp(horizontal.magnitude, 1.4f, 3.2f);
+        if (helper != null)
+        {
+            horizontalDistance = Mathf.Max(horizontalDistance, Vector3.Distance(helperChest, leon) * .94f + 1.1f);
+            Vector3 side = Vector3.Cross(Vector3.up, helperChest - leon).normalized;
+            if (Vector3.Dot(horizontal, side) < 0f)
+            {
+                side = -side;
+            }
+            horizontal = Vector3.Lerp(horizontal.normalized, side, .7f);
+        }
         radial = horizontal.normalized * horizontalDistance
             + Vector3.up * Mathf.Clamp(radial.y, -0.15f, horizontalDistance * 0.28f);
         reference.position = focus + radial;
@@ -121,6 +142,14 @@ public sealed partial class QTECameraPresenter
             {
                 requiredFov = Mathf.Max(requiredFov, RequiredGrabFov(candidate, enemy, aspect));
                 requiredFov = Mathf.Max(requiredFov, RequiredGrabFov(candidate, focus - Vector3.up * 0.28f, aspect));
+            }
+            if (helper != null)
+            {
+                if (!HasGrabSight(position, helperChest))
+                {
+                    continue;
+                }
+                requiredFov = Mathf.Max(requiredFov, RequiredGrabFov(candidate, helperChest, aspect));
             }
             if (requiredFov > 87f)
             {

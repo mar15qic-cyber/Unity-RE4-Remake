@@ -4,6 +4,24 @@ using UnityEngine;
 internal static class ExecutionBlood
 {
     private static readonly RaycastHit[] surfaces = new RaycastHit[32];
+    private static float nextImpact;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetImpact()
+    {
+        nextImpact = 0f;
+    }
+
+    internal static void MarkImpact(Vector3 point, Vector3 direction)
+    {
+        if (Time.time < nextImpact)
+        {
+            return;
+        }
+        nextImpact = Time.time + .16f;
+        Vector3 drift = Vector3.ProjectOnPlane(direction, Vector3.up);
+        Mark(point, (drift * .42f + Vector3.down).normalized, 2.2f, .23f, 12);
+    }
 
     internal static bool FindSurface(Vector3 start, Vector3 direction, float distance, out RaycastHit closest)
     {
@@ -26,7 +44,7 @@ internal static class ExecutionBlood
         return best < float.PositiveInfinity;
     }
 
-    internal static void Mark(Vector3 start, Vector3 direction, float distance, float size)
+    internal static void Mark(Vector3 start, Vector3 direction, float distance, float size, int limit = 28)
     {
         var bank = ExecutionGeometry.Load();
         var pools = GameObjectPoolManager.Instance;
@@ -36,12 +54,13 @@ internal static class ExecutionBlood
             return;
         }
         var pool = pools.GetVisualPool(bank.bloodMark);
-        if (pool.ActiveCount >= 28)
+        if (pool.ActiveCount >= limit)
         {
             return;
         }
+        float rotation = Mathf.Repeat(hit.point.x * 91f + hit.point.z * 67f + Time.frameCount * 137.5f, 360f);
         var orientation = Quaternion.LookRotation(-hit.normal) *
-            Quaternion.AngleAxis(Random.Range(0f, 360f), Vector3.forward);
+            Quaternion.AngleAxis(rotation, Vector3.forward);
         // 在台阶和门框边缘收小印迹，避免把贴花悬在空中。
         for (int i = 0; i < 4; i++)
         {

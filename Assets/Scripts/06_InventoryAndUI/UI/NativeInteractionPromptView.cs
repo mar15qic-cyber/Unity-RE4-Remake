@@ -29,6 +29,14 @@ public sealed class NativeInteractionPromptView : MonoBehaviour
 
     private readonly Dictionary<string, Sprite> bindingArt = new Dictionary<string, Sprite>();
     private readonly Dictionary<string, string> bindingLabels = new Dictionary<string, string>();
+    private Canvas skipCanvas;
+    private Image skipBlackout;
+    private CanvasGroup skipPromptGroup;
+    private RectTransform skipRingRoot;
+    private Image skipHoldFill;
+    private Image skipKeyIcon;
+    private Text skipFallbackKey;
+    private Text skipLabel;
 
     private void OnEnable()
     {
@@ -175,6 +183,267 @@ public sealed class NativeInteractionPromptView : MonoBehaviour
         grabProgress = null;
         grabRingTrack = null;
         pickupMarkers.Clear();
+        if (skipCanvas != null)
+        {
+            skipCanvas.gameObject.SetActive(false);
+            Destroy(skipCanvas.gameObject);
+        }
+        skipCanvas = null;
+        skipBlackout = null;
+        skipPromptGroup = null;
+        skipRingRoot = null;
+        skipHoldFill = null;
+        skipKeyIcon = null;
+        skipFallbackKey = null;
+        skipLabel = null;
+    }
+
+    internal bool OwnsSkipCanvas(Canvas candidate)
+    {
+        return skipCanvas != null && candidate == skipCanvas;
+    }
+
+    internal void PresentCinematicSkip(float alpha, float progress)
+    {
+        if (alpha <= 0.001f)
+        {
+            if (skipPromptGroup != null)
+            {
+                skipPromptGroup.alpha = 0f;
+                skipPromptGroup.gameObject.SetActive(false);
+            }
+            RefreshSkipCanvasEnabled();
+            return;
+        }
+
+        EnsureSkipPresentation();
+        if (skipPromptGroup == null)
+        {
+            return;
+        }
+
+        skipPromptGroup.gameObject.SetActive(true);
+        skipPromptGroup.alpha = Mathf.Clamp01(alpha);
+        skipHoldFill.fillAmount = Mathf.Clamp01(progress);
+        UpdateSkipBindingArt();
+        LayoutSkipPrompt();
+        RefreshSkipCanvasEnabled();
+    }
+
+    internal void PresentCinematicBlackout(float alpha)
+    {
+        if (alpha <= 0.001f)
+        {
+            if (skipBlackout != null)
+            {
+                skipBlackout.color = new Color(0f, 0f, 0f, 0f);
+                skipBlackout.enabled = false;
+            }
+            RefreshSkipCanvasEnabled();
+            return;
+        }
+
+        EnsureSkipPresentation();
+        if (skipBlackout == null)
+        {
+            return;
+        }
+
+        skipBlackout.enabled = true;
+        skipBlackout.color = new Color(0f, 0f, 0f, Mathf.Clamp01(alpha));
+        RefreshSkipCanvasEnabled();
+    }
+
+    private void EnsureSkipPresentation()
+    {
+        if (skipCanvas != null)
+        {
+            return;
+        }
+
+        if (coordinator == null)
+        {
+            coordinator = GetComponent<LeonQTECoordinator>();
+        }
+        if (input == null)
+        {
+            input = GetComponent<LeonInputBridge>();
+        }
+        if (font == null)
+        {
+            foreach (QTEPromptView view in FindObjectsByType<QTEPromptView>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (view.keyLabel != null && view.keyLabel.font != null)
+                {
+                    font = view.keyLabel.font;
+                    break;
+                }
+            }
+        }
+        if (font == null)
+        {
+            foreach (WorldInteractionPromptUI view in FindObjectsByType<WorldInteractionPromptUI>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            {
+                if (view.promptText != null && view.promptText.font != null)
+                {
+                    font = view.promptText.font;
+                    break;
+                }
+            }
+        }
+        if (font == null)
+        {
+            font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        }
+
+        var root = new GameObject("过场跳过提示", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler));
+        root.transform.SetParent(transform, false);
+        skipCanvas = root.GetComponent<Canvas>();
+        skipCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        skipCanvas.sortingOrder = 1000;
+        var scaler = root.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = .5f;
+        skipCanvas.enabled = false;
+
+        skipBlackout = Image(root.transform, "过场黑幕", Vector2.zero, Vector2.zero);
+        skipBlackout.rectTransform.anchorMin = Vector2.zero;
+        skipBlackout.rectTransform.anchorMax = Vector2.one;
+        skipBlackout.rectTransform.offsetMin = Vector2.zero;
+        skipBlackout.rectTransform.offsetMax = Vector2.zero;
+        skipBlackout.preserveAspect = false;
+        skipBlackout.color = new Color(0f, 0f, 0f, 0f);
+        skipBlackout.enabled = false;
+
+        var groupObject = new GameObject("跳过提示组", typeof(RectTransform), typeof(CanvasGroup));
+        groupObject.transform.SetParent(root.transform, false);
+        var groupRect = groupObject.GetComponent<RectTransform>();
+        groupRect.anchorMin = new Vector2(.5f, 0f);
+        groupRect.anchorMax = new Vector2(.5f, 0f);
+        groupRect.pivot = new Vector2(.5f, .5f);
+        groupRect.anchoredPosition = new Vector2(0f, 44f);
+        groupRect.sizeDelta = new Vector2(360f, 64f);
+        skipPromptGroup = groupObject.GetComponent<CanvasGroup>();
+        skipPromptGroup.interactable = false;
+        skipPromptGroup.blocksRaycasts = false;
+        skipPromptGroup.alpha = 0f;
+
+        var ringObject = new GameObject("环形跳过图标", typeof(RectTransform));
+        ringObject.transform.SetParent(groupRect, false);
+        skipRingRoot = ringObject.GetComponent<RectTransform>();
+        skipRingRoot.sizeDelta = new Vector2(60f, 60f);
+
+        Image flare = Image(skipRingRoot, "环形阴影", Vector2.zero, new Vector2(60f, 60f));
+        flare.sprite = Art("CabinetHoldFlare");
+        flare.color = new Color32(0, 0, 0, 204);
+
+        Image track = Image(skipRingRoot, "底环", Vector2.zero, new Vector2(48f, 48f));
+        track.sprite = Art("CabinetHoldGauge");
+        track.color = new Color32(75, 75, 70, 204);
+
+        skipHoldFill = Image(skipRingRoot, "长按进度", Vector2.zero, new Vector2(48f, 48f));
+        skipHoldFill.sprite = track.sprite;
+        skipHoldFill.type = UnityEngine.UI.Image.Type.Filled;
+        skipHoldFill.fillMethod = UnityEngine.UI.Image.FillMethod.Radial360;
+        skipHoldFill.fillOrigin = (int)UnityEngine.UI.Image.Origin360.Top;
+        skipHoldFill.fillClockwise = true;
+        skipHoldFill.color = new Color32(250, 240, 230, 255);
+
+        skipKeyIcon = Image(skipRingRoot, "跳过按键", Vector2.zero, new Vector2(42f, 42f));
+        skipFallbackKey = Label(skipRingRoot, "跳过改键文字", Vector2.zero, new Vector2(80f, 36f), 18);
+        skipFallbackKey.alignment = TextAnchor.MiddleCenter;
+        skipFallbackKey.color = new Color32(250, 245, 235, 255);
+        AddPromptOutline(skipKeyIcon);
+        AddPromptOutline(skipFallbackKey);
+
+        skipLabel = Label(groupRect, "跳过动画文字", Vector2.zero, new Vector2(180f, 36f), 22);
+        skipLabel.text = "跳过动画";
+        skipLabel.alignment = TextAnchor.MiddleLeft;
+        skipLabel.rectTransform.pivot = new Vector2(0f, .5f);
+        skipLabel.color = new Color32(240, 235, 225, 255);
+        AddPromptOutline(skipLabel);
+
+        LayoutSkipPrompt();
+        groupObject.SetActive(false);
+    }
+
+    private static void AddPromptOutline(Graphic graphic)
+    {
+        var outline = graphic.gameObject.AddComponent<Outline>();
+        outline.effectColor = new Color32(0, 0, 0, 198);
+        outline.effectDistance = new Vector2(1.5f, -1.5f);
+    }
+
+    private void LayoutSkipPrompt()
+    {
+        if (skipRingRoot == null || skipLabel == null)
+        {
+            return;
+        }
+
+        float ringDiameter = 48f;
+        float gap = 10f;
+        float textWidth = skipLabel.preferredWidth;
+        if (textWidth <= 0f)
+        {
+            textWidth = 88f;
+        }
+        float totalWidth = ringDiameter + gap + textWidth;
+        float ringCenterX = -totalWidth * .5f + ringDiameter * .5f;
+        skipRingRoot.anchoredPosition = new Vector2(ringCenterX, 0f);
+        skipLabel.rectTransform.anchoredPosition = new Vector2(ringCenterX + ringDiameter * .5f + gap, 0f);
+    }
+
+    private void UpdateSkipBindingArt()
+    {
+        if (skipKeyIcon == null || skipFallbackKey == null)
+        {
+            return;
+        }
+
+        Sprite art;
+        if (input != null)
+        {
+            art = ResolveBindingArt("Inventory");
+        }
+        else
+        {
+            art = Art("Key_Tab");
+        }
+
+        skipKeyIcon.enabled = art != null;
+        if (skipKeyIcon.sprite != art)
+        {
+            skipKeyIcon.sprite = art;
+        }
+
+        bool showFallback = art == null;
+        skipFallbackKey.enabled = showFallback;
+        if (showFallback)
+        {
+            string fallbackText = "Tab";
+            if (bindingLabels.TryGetValue("Inventory", out string boundLabel) && !string.IsNullOrEmpty(boundLabel))
+            {
+                fallbackText = boundLabel;
+            }
+            if (skipFallbackKey.text != fallbackText)
+            {
+                skipFallbackKey.text = fallbackText;
+            }
+        }
+    }
+
+    private void RefreshSkipCanvasEnabled()
+    {
+        if (skipCanvas == null)
+        {
+            return;
+        }
+
+        bool showPrompt = skipPromptGroup != null && skipPromptGroup.gameObject.activeSelf && skipPromptGroup.alpha > 0.001f;
+        bool showBlackout = skipBlackout != null && skipBlackout.enabled && skipBlackout.color.a > 0.001f;
+        skipCanvas.enabled = showPrompt || showBlackout;
     }
 
     private Sprite Art(string name)
@@ -345,7 +614,7 @@ public sealed class NativeInteractionPromptView : MonoBehaviour
         }
         if (coordinator.IsActive)
         {
-            if (coordinator.IsFrontGrabActive)
+            if (coordinator.IsFrontGrabActive || coordinator.IsJawCapture)
             {
                 PresentFrontGrab(camera);
                 return;
@@ -474,7 +743,10 @@ public sealed class NativeInteractionPromptView : MonoBehaviour
             return;
         }
 
-        PresentEscapeRing(progress, urgentNow, "挣脱");
+        if (!coordinator.IsJawCapture)
+        {
+            PresentEscapeRing(progress, urgentNow, "挣脱");
+        }
         if (knife == null)
         {
             return;

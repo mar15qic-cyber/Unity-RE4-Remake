@@ -76,6 +76,44 @@ internal sealed class LeonNativeWeaponActionModule
     private static readonly int CqbrStandingReloadHash = Animator.StringToHash(NativeCqbrStandingReload);
     private static readonly int CqbrCrouchReloadHash = Animator.StringToHash(NativeCqbrCrouchReload);
 
+    internal const int RiotEquip = 30;
+    internal const int RiotHolster = 31;
+    internal const int RiotReload = 32;
+    internal const int RiotCrouchReload = 35;
+    internal const int StingrayEquip = 42;
+    internal const int StingrayHolster = 43;
+    internal const int StingrayReload = 44;
+    internal const int StingrayCrouchReload = 45;
+
+    private static readonly int[] riotReloadHashes = Array.ConvertAll(new[]
+    {
+        "RiotGunReloadStart", "RiotGunReloadLoop", "RiotGunReloadFinish",
+        "RiotGunCrouchReloadStart", "RiotGunCrouchReloadLoop", "RiotGunCrouchReloadFinish"
+    }, Animator.StringToHash);
+
+    private static readonly int[] newSwitchHashes = Array.ConvertAll(new[]
+    {
+        "RiotGunEquip", "RiotGunHolster", "StingrayEquip", "StingrayHolster"
+    }, Animator.StringToHash);
+
+    internal const int SpringfieldEquipAction = 24;
+    internal const int SpringfieldHolsterAction = 25;
+    internal const int SpringfieldReloadStartAction = 26;
+    internal const int SpringfieldReloadLoopAction = 27;
+    internal const int SpringfieldReloadEndAction = 28;
+    internal const string SpringfieldEquipState = "Springfield_PutOut";
+    internal const string SpringfieldReloadStartState = "Springfield_ReloadStart";
+    internal const string SpringfieldReloadLoopState = "Springfield_ReloadLoop";
+    internal const string SpringfieldReloadEndState = "Springfield_ReloadEnd";
+
+    private static readonly int SpringfieldEquipHash = Animator.StringToHash(SpringfieldEquipState);
+    private static readonly int[] SpringfieldReloadHashes =
+    {
+        Animator.StringToHash(SpringfieldReloadStartState),
+        Animator.StringToHash(SpringfieldReloadLoopState),
+        Animator.StringToHash(SpringfieldReloadEndState)
+    };
+
     private readonly LeonAnimatorDriver owner;
 
     public LeonNativeWeaponActionModule(LeonAnimatorDriver owner)
@@ -185,7 +223,28 @@ internal sealed class LeonNativeWeaponActionModule
                 return W870ReloadStage.None;
             }
 
-            int action = owner.Animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction) - W870StandingReloadAction;
+            int rawAction = owner.Animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction);
+            if (rawAction >= RiotReload && rawAction <= RiotCrouchReload + 2)
+            {
+                return (W870ReloadStage)((rawAction - RiotReload) % 3 + 1);
+            }
+
+            if (rawAction == SpringfieldReloadStartAction)
+            {
+                return W870ReloadStage.Start;
+            }
+
+            if (rawAction == SpringfieldReloadLoopAction)
+            {
+                return W870ReloadStage.Loop;
+            }
+
+            if (rawAction == SpringfieldReloadEndAction)
+            {
+                return W870ReloadStage.Finish;
+            }
+
+            int action = rawAction - W870StandingReloadAction;
             if (action < 0 || action >= W870ReloadHashes.Length)
             {
                 return W870ReloadStage.None;
@@ -210,18 +269,39 @@ internal sealed class LeonNativeWeaponActionModule
     internal bool SupportsNativeW870Switch => owner.IsValid && HasNativeW870SwitchStates;
 
     private bool NativeW870SwitchActive => owner.IsValid
-        && owner.Animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction) is W870HolsterAction or W870EquipAction;
+        && owner.Animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction) is W870HolsterAction or W870EquipAction or RiotHolster or RiotEquip or StingrayEquip or StingrayHolster;
 
     internal bool NativeCqbrReloadActive => owner.IsValid
         && owner.Animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction) is NativeCqbrStandingReloadAction or NativeCqbrCrouchReloadAction;
 
-    internal bool UsesNativeReloadLayerFade => NativeCqbrReloadActive || NativeW870ReloadActive || NativePistolReloadActive;
+    internal bool StingrayReloadActive => owner.IsValid
+        && owner.Animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction) is StingrayReload or StingrayCrouchReload;
+
+    internal bool UsesNativeReloadLayerFade => NativeCqbrReloadActive || NativeW870ReloadActive
+        || NativePistolReloadActive || StingrayReloadActive;
 
     // 动作命令会比状态退出回调早清除一帧。换弹退出前继续保持当前的基础步相。
     internal bool PreservesNativeReloadGait => UsesNativeReloadLayerFade
         || TryReadNativeCqbrReload(out _)
         || IsNativeW870ReloadPlaying()
-        || IsNativePistolReloadPlaying();
+        || IsNativePistolReloadPlaying()
+        || IsStingrayReloadPlaying();
+
+    private static readonly int StingrayReloadHash = Animator.StringToHash("StingrayReload");
+    private static readonly int StingrayCrouchReloadHash = Animator.StringToHash("StingrayCrouchReload");
+
+    private bool IsStingrayReloadPlaying()
+    {
+        if (!owner.IsValid || owner.CurrentWeaponType != WeaponType.Stingray)
+        {
+            return false;
+        }
+        Animator animator = owner.Animator;
+        int current = animator.GetCurrentAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash;
+        int next = animator.GetNextAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash;
+        return current == StingrayReloadHash || current == StingrayCrouchReloadHash
+            || next == StingrayReloadHash || next == StingrayCrouchReloadHash;
+    }
 
     internal bool UsesWeaponEquipLayerFade
     {
@@ -238,7 +318,10 @@ internal sealed class LeonNativeWeaponActionModule
             }
 
             int actionParam = owner.Animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction);
-            return actionParam == W870EquipAction
+            return actionParam == RiotEquip
+                || actionParam == StingrayEquip
+                || actionParam == W870EquipAction
+                || actionParam == SpringfieldEquipAction
                 || (actionParam == (int)WeaponActionType.Equip && SupportsNativeW870Switch);
         }
     }
@@ -312,7 +395,14 @@ internal sealed class LeonNativeWeaponActionModule
         Animator animator = owner.Animator;
         int current = animator.GetCurrentAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash;
         int next = animator.GetNextAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash;
-        return current == W870EquipHash || current == W870HolsterHash || next == W870EquipHash || next == W870HolsterHash;
+        return Array.IndexOf(newSwitchHashes, current) >= 0
+            || Array.IndexOf(newSwitchHashes, next) >= 0
+            || current == W870EquipHash
+            || current == W870HolsterHash
+            || current == SpringfieldEquipHash
+            || next == W870EquipHash
+            || next == W870HolsterHash
+            || next == SpringfieldEquipHash;
     }
 
     internal bool IsNativeW870ReloadPlaying()
@@ -323,13 +413,61 @@ internal sealed class LeonNativeWeaponActionModule
         }
 
         Animator animator = owner.Animator;
-        return Array.IndexOf(W870ReloadHashes, animator.GetCurrentAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash) >= 0
-            || Array.IndexOf(W870ReloadHashes, animator.GetNextAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash) >= 0;
+        int currentHash = animator.GetCurrentAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash;
+        int nextHash = animator.GetNextAnimatorStateInfo(LeonAnimatorDriver.LayerWeaponAction).shortNameHash;
+        if (Array.IndexOf(W870ReloadHashes, currentHash) >= 0 || Array.IndexOf(W870ReloadHashes, nextHash) >= 0)
+        {
+            return true;
+        }
+
+        if (Array.IndexOf(riotReloadHashes, currentHash) >= 0 || Array.IndexOf(riotReloadHashes, nextHash) >= 0)
+        {
+            return true;
+        }
+        return Array.IndexOf(SpringfieldReloadHashes, currentHash) >= 0 || Array.IndexOf(SpringfieldReloadHashes, nextHash) >= 0;
     }
 
     internal void AdvanceNativeW870Reload(W870ReloadStage stage)
     {
         Animator animator = owner.Animator;
+        if (owner.CurrentWeaponType == WeaponType.RiotGun)
+        {
+            int command = animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction);
+            if (command < RiotReload || command > RiotCrouchReload + 2 || stage == W870ReloadStage.None)
+            {
+                return;
+            }
+            int first = RiotReload;
+            if (command >= RiotCrouchReload)
+            {
+                first = RiotCrouchReload;
+            }
+
+            int offset = Mathf.Min((int)stage - 1, 2);
+            animator.SetInteger(LeonAnimatorDriver.ParamHashWeaponAction, first + offset);
+            return;
+        }
+
+        if (owner.CurrentWeaponType == WeaponType.SpringfieldM1903)
+        {
+            int targetAction;
+            if (stage == W870ReloadStage.Start)
+            {
+                targetAction = SpringfieldReloadStartAction;
+            }
+            else if (stage == W870ReloadStage.Loop)
+            {
+                targetAction = SpringfieldReloadLoopAction;
+            }
+            else
+            {
+                targetAction = SpringfieldReloadEndAction;
+            }
+
+            animator.SetInteger(LeonAnimatorDriver.ParamHashWeaponAction, targetAction);
+            return;
+        }
+
         bool crouched = animator.GetInteger(LeonAnimatorDriver.ParamHashWeaponAction) >= W870CrouchReloadAction;
         animator.SetInteger(LeonAnimatorDriver.ParamHashWeaponAction, W870ReloadAction(stage, crouched));
     }
@@ -357,9 +495,121 @@ internal sealed class LeonNativeWeaponActionModule
         return true;
     }
 
+    internal bool TryReadSpringfieldWeaponAction(out WeaponActionType action, out W870ReloadStage reloadStage, out float progress)
+    {
+        action = WeaponActionType.None;
+        reloadStage = W870ReloadStage.None;
+        progress = 0f;
+        if (!owner.IsValid || owner.CurrentWeaponType != WeaponType.SpringfieldM1903)
+        {
+            return false;
+        }
+
+        int layer = LeonAnimatorDriver.LayerWeaponAction;
+        Animator animator = owner.Animator;
+        AnimatorStateInfo state = animator.GetCurrentAnimatorStateInfo(layer);
+        AnimatorStateInfo next = animator.GetNextAnimatorStateInfo(layer);
+        if (next.shortNameHash == SpringfieldEquipHash || Array.IndexOf(SpringfieldReloadHashes, next.shortNameHash) >= 0)
+        {
+            state = next;
+        }
+
+        if (state.shortNameHash == SpringfieldEquipHash)
+        {
+            action = WeaponActionType.Equip;
+        }
+        else
+        {
+            int index = Array.IndexOf(SpringfieldReloadHashes, state.shortNameHash);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            action = WeaponActionType.Reload;
+            reloadStage = (W870ReloadStage)(index + (int)W870ReloadStage.Start);
+        }
+
+        progress = Mathf.Clamp01(state.normalizedTime);
+        return true;
+    }
+
+    internal bool HasDedicatedSwitchPair(WeaponType weapon)
+    {
+        if (!owner.IsValid)
+        {
+            return false;
+        }
+        Animator animator = owner.Animator;
+        int layer = LeonAnimatorDriver.LayerWeaponAction;
+        if (weapon == WeaponType.RiotGun)
+        {
+            return animator.HasState(layer, Animator.StringToHash("RiotGunEquip"))
+                && animator.HasState(layer, Animator.StringToHash("RiotGunHolster"));
+        }
+        if (weapon == WeaponType.Stingray)
+        {
+            return animator.HasState(layer, Animator.StringToHash("StingrayEquip"))
+                && animator.HasState(layer, Animator.StringToHash("StingrayHolster"));
+        }
+        return true;
+    }
+
     internal int ResolveWeaponActionParameter(WeaponActionType action)
     {
         WeaponType weapon = owner.CurrentWeaponType;
+        if (ProjectileBase.IsThrowable(weapon))
+        {
+            switch (action)
+            {
+                case WeaponActionType.Holster:
+                    return ProjectileBase.HolsterAction;
+                case WeaponActionType.Equip:
+                    return ProjectileBase.EquipAction;
+                case WeaponActionType.Throw:
+                    return ProjectileBase.ThrowAction;
+            }
+        }
+
+        if (weapon == WeaponType.RiotGun)
+        {
+            if (action == WeaponActionType.Holster)
+            {
+                return RiotHolster;
+            }
+            if (action == WeaponActionType.Equip)
+            {
+                return RiotEquip;
+            }
+            if (action == WeaponActionType.Reload)
+            {
+                if (owner.IsCrouchingState)
+                {
+                    return RiotCrouchReload;
+                }
+                return RiotReload;
+            }
+        }
+        if (weapon == WeaponType.Stingray)
+        {
+            if (action == WeaponActionType.Holster)
+            {
+                return StingrayHolster;
+            }
+            if (action == WeaponActionType.Equip)
+            {
+                return StingrayEquip;
+            }
+            if (action == WeaponActionType.Reload)
+            {
+                if (owner.IsCrouchingState)
+                {
+                    return StingrayCrouchReload;
+                }
+                return StingrayReload;
+            }
+        }
+
         if (weapon == WeaponType.Pistol && action == WeaponActionType.Reload)
         {
             return ResolvePistolReloadAction();
@@ -396,6 +646,24 @@ internal sealed class LeonNativeWeaponActionModule
                 {
                     return W870EquipAction;
                 }
+            }
+        }
+
+        if (weapon == WeaponType.SpringfieldM1903)
+        {
+            if (action == WeaponActionType.Reload && owner.Animator.HasState(LeonAnimatorDriver.LayerWeaponAction, SpringfieldReloadHashes[0]))
+            {
+                return SpringfieldReloadStartAction;
+            }
+
+            if (action == WeaponActionType.Equip && owner.Animator.HasState(LeonAnimatorDriver.LayerWeaponAction, SpringfieldEquipHash))
+            {
+                return SpringfieldEquipAction;
+            }
+
+            if (action == WeaponActionType.Holster && SupportsNativeW870Switch)
+            {
+                return W870HolsterAction;
             }
         }
 

@@ -15,12 +15,9 @@ public sealed class EnemyHeldWeapon : MonoBehaviour
     private VillagerController owner;
     private Animator animator;
     private bool pendingDisarmRelease;
-    private Transform gripSocket;
-    private Vector3 heldSocketPosition;
-    private Quaternion heldSocketRotation;
-    private Transform[] gripFingers;
-    private Quaternion[] gripFingerRotations;
-    private float revivedGripWeight;
+    private PooledObject droppedVisual;
+    private GameObject standaloneDrop;
+    private int visualRental;
     private bool initialStateCaptured;
     private BoxCollider initialWeaponCollider;
     private Transform initialWeaponParent;
@@ -97,91 +94,28 @@ public sealed class EnemyHeldWeapon : MonoBehaviour
         pendingDisarmRelease = false;
         hasPosition = false;
         velocity = Vector3.zero;
-        revivedGripWeight = 0f;
     }
 
-    private void Start()
+    internal void ReleaseForTransformation()
     {
-        if (droppedCollider != null && droppedCollider.transform.parent != null
-            && droppedCollider.transform.parent.name == "R_Wep")
-        {
-            gripSocket = droppedCollider.transform.parent;
-            heldSocketPosition = gripSocket.localPosition;
-            heldSocketRotation = gripSocket.localRotation;
-            var fingers = new System.Collections.Generic.List<Transform>();
-            foreach (var bone in gripSocket.parent.GetComponentsInChildren<Transform>(true))
-            {
-                if (bone.name.StartsWith("R_Thumb", System.StringComparison.Ordinal)
-                    || bone.name.StartsWith("R_IndexF", System.StringComparison.Ordinal)
-                    || bone.name.StartsWith("R_MiddleF", System.StringComparison.Ordinal)
-                    || bone.name.StartsWith("R_RingF", System.StringComparison.Ordinal)
-                    || bone.name.StartsWith("R_PinkyF", System.StringComparison.Ordinal))
-                {
-                    fingers.Add(bone);
-                }
-            }
-            gripFingers = fingers.ToArray();
-            gripFingerRotations = new Quaternion[gripFingers.Length];
-            CaptureHeldGrip();
-        }
-    }
-
-    private void CaptureHeldGrip()
-    {
-        heldSocketPosition = gripSocket.localPosition;
-        heldSocketRotation = gripSocket.localRotation;
-        for (int i = 0; i < gripFingers.Length; i++)
-        {
-            gripFingerRotations[i] = gripFingers[i].localRotation;
-        }
-    }
-
-    private void ApplyRevivedGrip()
-    {
-        if (gripSocket == null || droppedCollider.transform.parent != gripSocket || owner.IsDead
-            || owner.IsQTEControlled || owner.IsNavigationTraversalProtected || pendingDisarmRelease)
-        {
-            revivedGripWeight = 0f;
-            return;
-        }
-
-        var life = owner.healthModule.LifePhase;
-        bool standingGrip = owner.CurrentState == VillagerState.Idle || owner.CurrentState == VillagerState.Patrol
-            || owner.CurrentState == VillagerState.Chase;
-        if (life == GameArchitecture.EnemyLifePhase.Alive && standingGrip && !owner.HasPendingHit
-            && !owner.combatModule.NativeCombatActive && !animator.IsInTransition(0))
-        {
-            CaptureHeldGrip();
-        }
-
-        float target = 0f;
-        if (life == GameArchitecture.EnemyLifePhase.Reviving
-            || life == GameArchitecture.EnemyLifePhase.Revived && standingGrip && !owner.HasPendingHit
-                && !owner.combatModule.NativeCombatActive)
-        {
-            target = 1f;
-        }
-
-        if (life != GameArchitecture.EnemyLifePhase.Reviving && (owner.HasPendingHit
-            || owner.CurrentState == VillagerState.Attack || owner.CurrentState == VillagerState.CrawlAttack))
-        {
-            revivedGripWeight = 0f;
-        }
-        else
-        {
-            revivedGripWeight = Mathf.MoveTowards(revivedGripWeight, target, 18f * Time.deltaTime);
-        }
-        if (revivedGripWeight <= 0f)
+        if (!IsHeld || owner == null)
         {
             return;
         }
 
-        gripSocket.SetLocalPositionAndRotation(Vector3.Lerp(gripSocket.localPosition, heldSocketPosition, revivedGripWeight),
-            Quaternion.Slerp(gripSocket.localRotation, heldSocketRotation, revivedGripWeight));
-        for (int i = 0; i < gripFingers.Length; i++)
+        pendingDisarmRelease = false;
+        Drop(owner);
+        if (unarmedController != null && animator != null)
         {
-            var finger = gripFingers[i];
-            finger.localRotation = Quaternion.Slerp(finger.localRotation, gripFingerRotations[i], revivedGripWeight);
+            animator.runtimeAnimatorController = unarmedController;
+        }
+        if (owner.combatModule != null)
+        {
+            owner.combatModule.SwitchToUnarmedAttacks();
+        }
+        if (owner.animationPresenter != null)
+        {
+            owner.animationPresenter.SwitchToUnarmedGanadoGait();
         }
     }
 
@@ -216,7 +150,6 @@ public sealed class EnemyHeldWeapon : MonoBehaviour
             return;
         }
 
-        ApplyRevivedGrip();
         Vector3 position = droppedCollider.transform.position;
         if (hasPosition)
         {
@@ -232,11 +165,7 @@ public sealed class EnemyHeldWeapon : MonoBehaviour
         pendingDisarmRelease = false;
         if (CanReleaseDisarm())
         {
-            // 两个覆盖器共用状态图和缴械片段，保留当前动作时钟。
-            Drop(owner);
-            animator.runtimeAnimatorController = unarmedController;
-            owner.combatModule.SwitchToUnarmedAttacks();
-            owner.animationPresenter.SwitchToUnarmedGanadoGait();
+            ReleaseForTransformation();
         }
     }
 
@@ -251,36 +180,58 @@ public sealed class EnemyHeldWeapon : MonoBehaviour
         droppedCollider = null;
 
         bool isPooled = GetComponent<PooledObject>() != null;
-        if (isPooled)
+        // 可重置宿主也可能由场景直接创建。只让副本携带刚体与延迟销毁，保留原挂点供重租。
+        if (isPooled || TryGetComponent<EnemyPoolResetter>(out _))
         {
-            // 池化敌人保留原武器子节点以供下次出池恢复，掉落表现改用独立副本完成物理抛落与延时销毁。
-            GameObject cloneObject = Instantiate(released.gameObject, released.transform.position, released.transform.rotation);
-            cloneObject.SetActive(true);
-            released.gameObject.SetActive(false);
-            BoxCollider cloneCollider = cloneObject.GetComponent<BoxCollider>();
-            if (cloneCollider != null)
+            GameObject visual;
+            bool usePool = isPooled && GameObjectPoolManager.HasInstance;
+            ReturnDroppedVisual();
+            if (usePool)
             {
-                cloneCollider.enabled = true;
-                if (deadOwner != null)
-                {
-                    foreach (Collider ownerCollider in deadOwner.GetComponentsInChildren<Collider>())
-                    {
-                        if (ownerCollider.enabled && !ownerCollider.isTrigger)
-                        {
-                            Physics.IgnoreCollision(cloneCollider, ownerCollider);
-                        }
-                    }
-                }
+                // 每个池化宿主最多一份掉落表现，旧延时回收由租用版本隔离。
+                PrefabPool pool = GameObjectPoolManager.Instance.GetVisualPool(released.gameObject);
+                visual = pool.Get(released.transform.position, released.transform.rotation, null);
+            }
+            else
+            {
+                visual = Instantiate(released.gameObject, released.transform.position, released.transform.rotation);
+                visual.SetActive(true);
             }
 
-            var cloneBody = cloneObject.GetComponent<Rigidbody>();
-            if (cloneBody == null)
+            released.gameObject.SetActive(false);
+            if (visual == null)
             {
-                cloneBody = cloneObject.AddComponent<Rigidbody>();
+                return;
             }
-            cloneBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
-            cloneBody.linearVelocity = Vector3.ClampMagnitude(velocity, 3f);
-            Destroy(cloneObject, 18f);
+
+            visual.transform.localScale = released.transform.lossyScale;
+            BoxCollider item = visual.GetComponent<BoxCollider>();
+            item.enabled = true;
+            if (!visual.TryGetComponent<Rigidbody>(out var visualBody))
+            {
+                visualBody = visual.AddComponent<Rigidbody>();
+            }
+
+            visualBody.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            visualBody.linearVelocity = Vector3.ClampMagnitude(velocity, 3f);
+            visualBody.angularVelocity = Vector3.zero;
+            if (!visual.TryGetComponent<RigidbodyReset>(out var reset))
+            {
+                reset = visual.AddComponent<RigidbodyReset>();
+            }
+            reset.IgnoreOwnerForRental(item, deadOwner.GetComponentsInChildren<Collider>());
+            if (usePool)
+            {
+                droppedVisual = visual.GetComponent<PooledObject>();
+                droppedVisual.InvalidatePoolableCache();
+                visualRental = droppedVisual.RentalVersion;
+                droppedVisual.Manager.ReturnDelayed(visual, 18f);
+            }
+            else
+            {
+                standaloneDrop = visual;
+                Destroy(visual, 18f);
+            }
             return;
         }
 
@@ -300,9 +251,28 @@ public sealed class EnemyHeldWeapon : MonoBehaviour
         Destroy(released.gameObject, 18f);
     }
 
+    private void ReturnDroppedVisual()
+    {
+        if (standaloneDrop != null)
+        {
+            standaloneDrop.SetActive(false);
+            Destroy(standaloneDrop);
+            standaloneDrop = null;
+        }
+        if (droppedVisual != null && droppedVisual.IsActive && droppedVisual.RentalVersion == visualRental
+            && droppedVisual.Manager != null)
+        {
+            droppedVisual.Manager.Return(droppedVisual.gameObject);
+        }
+
+        droppedVisual = null;
+        visualRental = 0;
+    }
+
     /// <summary>供对象池回收前恢复持械初始状态，兼容缴械与死亡掉落后的二次复用。</summary>
     internal void ResetForPool()
     {
+        ReturnDroppedVisual();
         if (!initialStateCaptured)
         {
             return;
@@ -311,7 +281,6 @@ public sealed class EnemyHeldWeapon : MonoBehaviour
         pendingDisarmRelease = false;
         hasPosition = false;
         velocity = Vector3.zero;
-        revivedGripWeight = 0f;
         droppedCollider = initialWeaponCollider;
 
         if (initialWeaponCollider != null)

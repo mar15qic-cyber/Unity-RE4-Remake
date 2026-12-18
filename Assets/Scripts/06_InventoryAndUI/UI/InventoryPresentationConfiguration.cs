@@ -67,6 +67,104 @@ public class InventoryPresentationConfiguration : ScriptableObject
     [UnityEngine.Serialization.FormerlySerializedAs("覆盖材质")]
     [UnityEngine.InspectorName("覆盖材质")]
     public Material overrideMaterial;
+    private static Sprite cachedAttachmentBadgeSprite;
+
+    /// <summary>同步武器模型（春田 SR M1903 与 CQBR）上的标准瞄准镜显隐，并保持其余多余融合瞄具隐藏。</summary>
+    public static void ApplyWeaponOpticScopeVisual(GameObject weaponInstance, bool hasScope)
+    {
+        if (weaponInstance == null)
+        {
+            return;
+        }
+
+        Transform[] children = weaponInstance.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < children.Length; i++)
+        {
+            Transform child = children[i];
+            if (child == null)
+            {
+                continue;
+            }
+
+            string nodeName = child.name;
+            if (nodeName == "OpticScopeMount"
+                || nodeName == "Group_12_Sub_0__wp4400_00_Scope_Mat"
+                || nodeName == "Group_12_Sub_1__wp4400_00_Lens_Mat"
+                || nodeName == "Group_15_Sub_0__wp4400_00_Accessories_Mat")
+            {
+                if (child.gameObject.activeSelf != hasScope)
+                {
+                    child.gameObject.SetActive(hasScope);
+                }
+            }
+            else if (nodeName.StartsWith("Group_13_", StringComparison.Ordinal)
+                || nodeName.StartsWith("Group_14_", StringComparison.Ordinal))
+            {
+                if (child.gameObject.activeSelf)
+                {
+                    child.gameObject.SetActive(false);
+                }
+            }
+        }
+    }
+
+    /// <summary>获取 RE4R 原作风格的白色齿轮配件角标精灵（用于背包与储物箱武器图标角落标识已装瞄准镜）。</summary>
+    public static Sprite GetAttachmentBadgeSprite()
+    {
+        if (cachedAttachmentBadgeSprite != null)
+        {
+            return cachedAttachmentBadgeSprite;
+        }
+
+        const int size = 64;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.name = "RE4R_AttachmentGearBadge";
+        tex.wrapMode = TextureWrapMode.Clamp;
+        Color32[] pixels = new Color32[size * size];
+        float half = size * 0.5f;
+        float innerHole = size * 0.17f;
+        float bodyOuter = size * 0.33f;
+        float toothOuter = size * 0.45f;
+        const int teeth = 8;
+
+        for (int y = 0; y < size; y++)
+        {
+            float dy = y + 0.5f - half;
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + 0.5f - half;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                float angle = Mathf.Atan2(dy, dx);
+                float sector = Mathf.Cos(angle * teeth);
+                float outerLimit;
+                if (sector > 0.25f)
+                {
+                    outerLimit = toothOuter;
+                }
+                else
+                {
+                    outerLimit = bodyOuter;
+                }
+
+                float alpha = 0f;
+                if (dist >= innerHole - 1.2f && dist <= outerLimit + 1.2f)
+                {
+                    float innerBlend = Mathf.Clamp01((dist - (innerHole - 1.2f)) / 2.2f);
+                    float outerBlend = Mathf.Clamp01(((outerLimit + 1.2f) - dist) / 2.2f);
+                    alpha = Mathf.Min(innerBlend, outerBlend);
+                }
+
+                byte a = (byte)Mathf.RoundToInt(alpha * 245f);
+                pixels[y * size + x] = new Color32(245, 245, 240, a);
+            }
+        }
+
+        tex.SetPixels32(pixels);
+        tex.Apply(false, true);
+        cachedAttachmentBadgeSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return cachedAttachmentBadgeSprite;
+    }
+
     /// <summary>展示或预览宿主按物品标识同步查询，按资产数组顺序返回首个匹配配置，未找到返回 null，不创建默认配置。</summary>
     /// <param name="identifier">要匹配的物品定义标识。</param>
     public ItemPresentation Find(string identifier)

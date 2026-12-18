@@ -388,6 +388,16 @@ internal sealed class EnemyStandingMeleeContactModule : IStandingImpactResolver
 
         if (clipTime >= lastEnd && !standingImpactPending)
         {
+            if (knife != null && knife.recordDiagnostics)
+            {
+                for (int index = 0; index < standingBones.Length; index++)
+                {
+                    if (!host.IsSegmentContacted(index) && profile.contactSegments[index] != null)
+                    {
+                        knife.RecordMiss(host.VillagerHost, host.CurrentAttackId, index, profile.sourceClip.name, clipTime);
+                    }
+                }
+            }
             host.HasNormalSwingRecoverWindow = true;
         }
 
@@ -465,6 +475,7 @@ internal sealed class EnemyStandingMeleeContactModule : IStandingImpactResolver
 
             Vector3 travel = facing * (host.SampleAttackRootOffset(profile, end) - rootAtStart);
             // 预判使用根位移已有的碰撞预算，实际命中直接读取骨骼世界位置。
+            travel = profile.LimitApproach(travel, separation, combatTransform.lossyScale);
             float allowed = host.PreviewAttackDisplacement(travel).magnitude;
             float cursor = begin;
             MeleeCapsule first = PredictStandingCapsule(profile, segment, facing, rootAtStart, allowed, slope, cursor);

@@ -62,23 +62,59 @@ public sealed partial class BipedFootPlanting
         }
 
         bool standing = stationaryTime >= 0.10f;
-        SamplePlayerFoot(left, standing, leftContact, injured);
-        SamplePlayerFoot(right, standing, rightContact, injured);
+        bool actionSupport = playerFeet.LightHitContact || playerFeet.ThrowableContact;
+        // 受击根位移和持雷转身没有常规步态接触标记，按实际鞋底高度辨别支撑。
+        bool sampleAction = actionSupport && !leftContact && !rightContact;
+        float previousLeftWeight = left.groundWeight;
+        float previousRightWeight = right.groundWeight;
+        SamplePlayerFoot(left, standing, leftContact, injured, sampleAction);
+        SamplePlayerFoot(right, standing, rightContact, injured, sampleAction);
         float sink = 0f;
-        if (standing && left.levelPlayerSupport && right.levelPlayerSupport &&
-            Mathf.Abs(left.playerSurfaceHeight - right.playerSurfaceHeight) < 0.025f &&
-            Mathf.Max(Mathf.Abs(left.playerSoleDelta), Mathf.Abs(right.playerSoleDelta)) < 0.065f)
+        bool actionOnLevel = sampleAction && left.levelPlayerSupport && right.levelPlayerSupport &&
+            Mathf.Abs(left.playerSurfaceHeight - right.playerSurfaceHeight) < .025f;
+        if (actionOnLevel)
+        {
+            // 仅补偿双脚共有的高度误差，避免上身遮罩带动骨盆时双膝突然打直。
+            float common = Mathf.Max(left.playerSoleDelta, right.playerSoleDelta);
+            if (common < 0f)
+            {
+                sink = Mathf.Max(common, -.17f);
+            }
+            else
+            {
+                // 一侧脚下穿时由该腿屈膝消化，不能把另一条腿随骨盆顶离地面。
+                float sharedDepth = Mathf.Min(left.playerSoleDelta, right.playerSoleDelta);
+                sink = Mathf.Clamp(sharedDepth, 0f, .16f);
+            }
+            bool allowStep = !standing || (playerFeet.LightHitContact && playerFeet.motion.HitMotionActive);
+            SetActionSupport(left, common, allowStep);
+            SetActionSupport(right, common, allowStep);
+        }
+        else if (standing && left.levelPlayerSupport && right.levelPlayerSupport &&
+            Mathf.Abs(left.playerSurfaceHeight - right.playerSurfaceHeight) < 0.025f)
         {
             // 平地保留整套待机姿势，仅补偿胶囊与鞋底的共同高度偏差。
             float common = (left.playerSoleDelta + right.playerSoleDelta) * 0.5f;
-            if (Mathf.Abs(common) > 0.018f)
+            float commonWeight = Mathf.InverseLerp(0.018f, 0.035f, Mathf.Abs(common));
+            float levelSink = Mathf.Clamp(common, -0.04f, 0.04f) * commonWeight;
+            // 待机移重时鞋底会反复越过 6.5 厘米的容差，不能让双膝在两套解之间反复跳变。
+            float soleError = Mathf.Max(Mathf.Abs(left.playerSoleDelta), Mathf.Abs(right.playerSoleDelta));
+            float support = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.065f, 0.115f, soleError));
+            float blendStep = Time.deltaTime * 8f;
+            left.groundWeight = Mathf.MoveTowards(previousLeftWeight, Mathf.Min(left.groundWeight, support), blendStep);
+            right.groundWeight = Mathf.MoveTowards(previousRightWeight, Mathf.Min(right.groundWeight, support), blendStep);
+            if (support <= 0f)
             {
-                sink = Mathf.Clamp(common, -0.04f, 0.04f);
+                left.lockValue = false;
+                right.lockValue = false;
             }
-            left.groundWeight = 0f;
-            right.groundWeight = 0f;
-            left.lockValue = false;
-            right.lockValue = false;
+            float limit = 0.17f;
+            if (injured)
+            {
+                limit = 0.125f;
+            }
+            float supportSink = Mathf.Clamp(Mathf.Min(ComputeSink(left), ComputeSink(right)), -limit, 0f);
+            sink = Mathf.Lerp(levelSink, supportSink, support);
         }
         else if (left.hasPlayerSupport && right.hasPlayerSupport)
         {
@@ -89,7 +125,12 @@ public sealed partial class BipedFootPlanting
             }
             sink = Mathf.Clamp(Mathf.Min(ComputeSink(left), ComputeSink(right)), -limit, 0f);
         }
-        pelvisOffset = Mathf.SmoothDamp(pelvisOffset, sink, ref pelvisSpeed, 0.08f);
+        float settleTime = .08f;
+        if (actionOnLevel)
+        {
+            settleTime = .035f;
+        }
+        pelvisOffset = Mathf.SmoothDamp(pelvisOffset, sink, ref pelvisSpeed, settleTime);
         if (Mathf.Abs(pelvisOffset) > 0.0001f)
         {
             WritePelvis(pelvisOffset);
@@ -102,7 +143,25 @@ public sealed partial class BipedFootPlanting
         hasRootHistory = true;
     }
 
-    private void SamplePlayerFoot(FootState foot, bool standing, bool gaitContact, bool injured)
+    private static void SetActionSupport(FootState foot, float common, bool allowStep)
+    {
+        // 不锁水平位置，让动作自行完成转身和退步。脚越高，越多保留原片的抬脚。
+        float lift = common - foot.playerSoleDelta;
+        float support = 1f;
+        if (allowStep && foot.playerSoleDelta < 0f)
+        {
+            float swingHeight = Mathf.Min(lift, -foot.playerSoleDelta);
+            support = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.035f, .135f, swingHeight));
+        }
+        foot.lockValue = false;
+        foot.groundWeight = support;
+        foot.displacementCorrection = Vector3.up * foot.playerSoleDelta;
+        foot.ankleTarget = foot.FootPosition.position + foot.displacementCorrection;
+        foot.rotationCorrection = Quaternion.identity;
+        foot.targetRotation = foot.FootPosition.rotation;
+    }
+
+    private void SamplePlayerFoot(FootState foot, bool standing, bool gaitContact, bool injured, bool sampleAction)
     {
         Transform ankle = foot.FootPosition;
         Vector3 sole = ankle.TransformPoint(foot.sole);
@@ -112,7 +171,7 @@ public sealed partial class BipedFootPlanting
         foot.firmFooting = false;
         foot.hasPlayerSupport = false;
         foot.levelPlayerSupport = false;
-        if ((standing || gaitContact) && TryPlayerSupport(foot, sole, out Vector3 surface, out Vector3 normal))
+        if ((standing || gaitContact || sampleAction) && TryPlayerSupport(foot, sole, out Vector3 surface, out Vector3 normal))
         {
             float rise = surface.y - sole.y;
             foot.hasPlayerSupport = true;

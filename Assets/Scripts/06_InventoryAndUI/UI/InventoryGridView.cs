@@ -731,9 +731,50 @@ public class InventoryGridView : MonoBehaviour
 
         bool showCount = TryReadItemNumber(gi, out int number, out Color numberColor) && threeDimensionalPresentation == null;
         count.gameObject.SetActive(showCount);
+        UpdateAttachmentBadge(rt, gi.HasAttachedScope);
         if (showCount)
         {
             UpdateItemNumber(count, number, numberColor);
+        }
+    }
+
+    private static void UpdateAttachmentBadge(RectTransform itemWidget, bool hasScope)
+    {
+        if (itemWidget == null)
+        {
+            return;
+        }
+
+        Transform badgeTransform = itemWidget.Find("ScopeBadge");
+        Image badgeImage = null;
+        if (badgeTransform != null)
+        {
+            badgeImage = badgeTransform.GetComponent<Image>();
+        }
+        else if (hasScope)
+        {
+            GameObject badgeGo = new GameObject("ScopeBadge", typeof(Image));
+            badgeGo.transform.SetParent(itemWidget, false);
+            RectTransform badgeRt = badgeGo.GetComponent<RectTransform>();
+            Vector2 bottomLeft = new Vector2(0f, 0f);
+            badgeRt.anchorMin = bottomLeft;
+            badgeRt.anchorMax = bottomLeft;
+            badgeRt.pivot = bottomLeft;
+            badgeRt.anchoredPosition = new Vector2(6f, 6f);
+            badgeRt.sizeDelta = new Vector2(22f, 22f);
+            badgeImage = badgeGo.GetComponent<Image>();
+            badgeImage.sprite = InventoryPresentationConfiguration.GetAttachmentBadgeSprite();
+            badgeImage.color = Color.white;
+            badgeImage.raycastTarget = false;
+        }
+
+        if (badgeImage != null)
+        {
+            badgeImage.gameObject.SetActive(hasScope);
+            if (hasScope)
+            {
+                badgeImage.transform.SetAsLastSibling();
+            }
         }
     }
 
@@ -766,7 +807,7 @@ public class InventoryGridView : MonoBehaviour
             {
                 color = new Color32(238, 94, 83, 255);
             }
-            else if (number >= weapon.data.magazineSize && weapon.data.magazineSize > 0)
+            else if (number >= weapon.MagazineCapacity && weapon.MagazineCapacity > 0)
             {
                 color = new Color32(164, 215, 113, 255);
             }

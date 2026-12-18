@@ -53,8 +53,23 @@ public class StoredItemPreview : MonoBehaviour, IDragHandler, IBeginDragHandler,
 
         nameValue.text = item.item.displayName;
         descriptionValue.text = item.item.description;
-        countValue.text = "数量　" + item.count + "　　占格　" + item.Width + " × " + item.Height;
-        if (!ShowModel(item.item))
+        string scopeSuffix;
+        if (item.HasAttachedScope)
+        {
+            scopeSuffix = "　　配件　已装瞄准镜";
+        }
+        else
+        {
+            scopeSuffix = string.Empty;
+        }
+
+        countValue.text = "数量　" + item.count + "　　占格　" + item.Width + " × " + item.Height + scopeSuffix;
+        if (ShowModel(item.item))
+        {
+            InventoryPresentationConfiguration.ApplyWeaponOpticScopeVisual(model, item.HasAttachedScope);
+            needsDraw = true;
+        }
+        else
         {
             prompt.text = "暂无三维模型";
         }

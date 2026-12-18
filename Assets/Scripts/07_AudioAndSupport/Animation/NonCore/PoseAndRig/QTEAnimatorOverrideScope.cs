@@ -95,7 +95,14 @@ public sealed class QTEAnimatorOverrideScope
 
         if (overrideController != null)
         {
-            UnityEngine.Object.Destroy(overrideController);
+            if (Application.isPlaying)
+            {
+                UnityEngine.Object.Destroy(overrideController);
+            }
+            else
+            {
+                UnityEngine.Object.DestroyImmediate(overrideController);
+            }
         }
         animator = null;
         originalController = null;

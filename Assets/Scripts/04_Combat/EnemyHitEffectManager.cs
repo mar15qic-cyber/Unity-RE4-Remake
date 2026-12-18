@@ -51,7 +51,15 @@ public class EnemyHitEffectManager : Singleton<EnemyHitEffectManager>
         // 同一枪的多颗弹丸仍独立结算伤害，表现按目标合并。
         if (presentedTargets.Add(result.target))
         {
-            PlayBloodEffect(result.hitPoint, result.bloodDirection, result.hitboxType, !result.impactSoundHandled, result.bloodEffect);
+            bool playFallback = !result.impactSoundHandled;
+            if (playFallback && result.bloodEffect == ChapterOneEffect.None && AudioManager.HasInstance &&
+                result.target != null && result.target.TryGetComponent<VillagerController>(out var actor) &&
+                actor.combatModule != null && !actor.IsPhaseFourPlagaActive)
+            {
+                bool head = result.hitboxType == HitboxType.Head;
+                playFallback = !AudioManager.Instance.PlayMeleeContact("blow", head, actor.combatModule.CurrentImpactGrade(), result.hitPoint);
+            }
+            PlayBloodEffect(result.hitPoint, result.bloodDirection, result.hitboxType, playFallback, result.bloodEffect);
         }
     }
 
@@ -71,7 +79,11 @@ public class EnemyHitEffectManager : Singleton<EnemyHitEffectManager>
         {
             bloodEffect = ChapterOneEffect.SlashBlood;
         }
-        ChapterOneEffects.TryPlay(bloodEffect, position, normal);
+        bool played = ChapterOneEffects.TryPlay(bloodEffect, position, normal);
+        if (played && normal.sqrMagnitude > .001f)
+        {
+            ExecutionBlood.MarkImpact(position, normal.normalized);
+        }
 
         if (!playImpactSound)
         {

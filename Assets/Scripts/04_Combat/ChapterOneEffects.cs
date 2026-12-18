@@ -9,7 +9,9 @@ public enum ChapterOneEffect
     StoneImpact, WoodImpact, MetalImpact, DirtImpact, GlassImpact, WaterImpact,
     HandgunBlood, ShotgunBlood, RifleBlood, SlashBlood, StabBlood, ChainsawBlood,
     Parry, PerfectParry, CrateBreak, Assassination,
-    HandgunImpactBurst, ShotgunImpactBurst, OtherImpact, KickImpact, PairLandingDust, KnifeWood, KnifeHardSurface
+    HandgunImpactBurst, ShotgunImpactBurst, OtherImpact, KickImpact, PairLandingDust, KnifeWood, KnifeHardSurface,
+    FragGrenadeBlast, HeavyGrenadeBlast, FlashGrenadeBurst,
+    PlayerHitBlood, GrabReleaseBlood, ThrowableLanding, BlastScorch
 }
 
 public sealed class ChapterOneEffects : ScriptableObject
@@ -53,7 +55,7 @@ public sealed class ChapterOneEffects : ScriptableObject
 
     private void BuildEffectIndex()
     {
-        effectsByKind = new Entry[(int)ChapterOneEffect.KnifeHardSurface + 1];
+        effectsByKind = new Entry[(int)ChapterOneEffect.BlastScorch + 1];
         foreach (Entry entry in effects)
         {
             int index = (int)entry.kind;
@@ -88,6 +90,14 @@ public sealed class ChapterOneEffects : ScriptableObject
         if (direction.sqrMagnitude > 0.000001f)
         {
             rotation = Quaternion.LookRotation(direction);
+        }
+        bool blood = (kind >= ChapterOneEffect.HandgunBlood && kind <= ChapterOneEffect.ChainsawBlood)
+            || kind == ChapterOneEffect.PlayerHitBlood || kind == ChapterOneEffect.GrabReleaseBlood;
+        if (blood)
+        {
+            // 仅改变喷溅截面，不消耗玩法随机序列。
+            float roll = Mathf.Repeat(Time.frameCount * 137.5f + point.x * 91f + point.z * 67f, 360f);
+            rotation *= Quaternion.AngleAxis(roll, Vector3.forward);
         }
         return Spawn(kind, point, rotation) != null;
     }

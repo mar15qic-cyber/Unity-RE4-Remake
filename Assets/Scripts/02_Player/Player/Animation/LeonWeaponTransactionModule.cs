@@ -18,6 +18,7 @@ internal interface ILeonWeaponTransactionHost
     bool IsNativeMagazineReloadActive();
     void BeginWeaponActionOnDriver(WeaponActionType type);
     void EndWeaponActionOnDriver();
+    void ExitInterruptedThrowableSwitchOnDriver();
     void FinalizeWeaponActionLayerOnDriver();
     void EnsureWeaponActionLayerFullWeightOnDriver();
     void TransitionToEquipOnDriver();
@@ -29,6 +30,8 @@ internal interface ILeonWeaponTransactionHost
     void HandleW870ShellInsertMarker(int transactionId);
     void HandleW870StageAdvanceMarker();
     void TickW870StopRequest();
+    void CommitThrowableRelease();
+    void FinishThrowable();
     WeaponType ReadCurrentWeaponForInterruptOrDefault();
     void BeginReloadIK(WeaponType weapon);
     void BeginWeaponSwitchIK(WeaponType currentWeapon, WeaponType targetWeapon);
@@ -68,6 +71,55 @@ internal sealed class LeonWeaponTransactionModule
     private bool reloadFireInterruptLocked;
     private bool reloadFireInterruptUnlocked;
     private bool reloadEmptyFireReady;
+    private bool throwableReleaseProcessed;
+    private const float ThrowableSwitchStageTimeoutSeconds = 3f;
+    private int watchedThrowableSwitchId = -1;
+    private WeaponTransactionPhase watchedThrowablePhase;
+    private float elapsedThrowableSwitchStage;
+
+    private bool IsThrowableSwitch => weaponTx.isWeaponSwitch
+        && (ProjectileBase.IsThrowable(weaponTx.sourceWeaponType) || ProjectileBase.IsThrowable(weaponTx.pendingWeaponType));
+
+    internal void TickThrowableSwitch(float animatorDelta)
+    {
+        if (!IsThrowableSwitch || (!hasActiveWeaponTx && !hasPendingWeaponSwitch && !waitingForWeaponExit))
+        {
+            watchedThrowableSwitchId = -1;
+            return;
+        }
+
+        if (watchedThrowableSwitchId != weaponTx.transactionId || watchedThrowablePhase != weaponTx.phase)
+        {
+            watchedThrowableSwitchId = weaponTx.transactionId;
+            watchedThrowablePhase = weaponTx.phase;
+            elapsedThrowableSwitchStage = 0f;
+        }
+
+        elapsedThrowableSwitchStage += animatorDelta;
+        if (elapsedThrowableSwitchStage >= ThrowableSwitchStageTimeoutSeconds)
+        {
+            Debug.LogWarning($"[里昂武器] 投掷物切换动画通知超时，结束事务 {weaponTx.transactionId}（{weaponTx.sourceWeaponType} → {weaponTx.pendingWeaponType}，{weaponTx.phase}）。");
+            CancelThrowableSwitch();
+        }
+    }
+
+    private void CancelThrowableSwitch()
+    {
+        bool notify = !weaponTx.cancelled && hasActiveWeaponTx;
+        weaponTx.cancelled = true;
+        weaponTx.phase = WeaponTransactionPhase.Cancelled;
+        hasActiveWeaponTx = false;
+        hasPendingWeaponSwitch = false;
+        waitingForWeaponExit = false;
+        pendingWeaponType = WeaponType.Pistol;
+        watchedThrowableSwitchId = -1;
+        host.ExitInterruptedThrowableSwitchOnDriver();
+        host.InterruptAndCompleteWeaponIK(host.ReadCurrentWeaponForInterruptOrDefault());
+        if (notify)
+        {
+            host.EmitWeaponInterrupted(weaponTx);
+        }
+    }
 
     /// <summary>创建武器动作事务模块实例。</summary>
     internal LeonWeaponTransactionModule(ILeonWeaponTransactionHost host)
@@ -135,6 +187,34 @@ internal sealed class LeonWeaponTransactionModule
     internal void ClearEntryBindingForStageAdvance()
     {
         weaponTx.entryBound = false;
+    }
+
+    internal bool RequestThrow(WeaponType weapon)
+    {
+        if (!host.ValidateDriverContract() || !host.CheckWeaponRequestAllowed(ActionKind.Throw))
+        {
+            return false;
+        }
+
+        weaponTx = new AnimationActionTransaction
+        {
+            transactionId = host.AllocateNextTransactionId(),
+            weaponActionType = WeaponActionType.Throw,
+            sourceWeaponType = weapon,
+            phase = WeaponTransactionPhase.WaitingForEnter
+        };
+        throwableReleaseProcessed = false;
+        hasActiveWeaponTx = true;
+        host.BeginWeaponActionOnDriver(WeaponActionType.Throw);
+        return true;
+    }
+
+    internal void CancelThrow()
+    {
+        if (hasActiveWeaponTx && weaponTx.weaponActionType == WeaponActionType.Throw && !throwableReleaseProcessed)
+        {
+            InterruptForFullBody();
+        }
     }
 
     internal bool RequestReload(WeaponType currentWeaponType)
@@ -522,6 +602,9 @@ internal sealed class LeonWeaponTransactionModule
         weaponTx.entryBound = true;
         switch (type)
         {
+            case WeaponActionType.Throw:
+                weaponTx.phase = WeaponTransactionPhase.PlayingThrow;
+                break;
             case WeaponActionType.Reload:
                 weaponTx.phase = WeaponTransactionPhase.PlayingReload;
                 ResetReloadInterruptWindow(weaponTx.transactionId);
@@ -646,6 +729,17 @@ internal sealed class LeonWeaponTransactionModule
             return;
         }
 
+        if (markerKind == WeaponActionTimelineMarkerKind.ThrowableRelease)
+        {
+            if (type == WeaponActionType.Throw && weaponTx.phase == WeaponTransactionPhase.PlayingThrow && !throwableReleaseProcessed)
+            {
+                throwableReleaseProcessed = true;
+                host.CommitThrowableRelease();
+            }
+
+            return;
+        }
+
         if (markerKind == WeaponActionTimelineMarkerKind.ShellInsert)
         {
             if (type == WeaponActionType.Reload
@@ -731,6 +825,10 @@ internal sealed class LeonWeaponTransactionModule
         weaponTx.completed = true;
         switch (type)
         {
+            case WeaponActionType.Throw:
+                weaponTx.phase = WeaponTransactionPhase.WaitingForThrowExit;
+                host.EndWeaponActionOnDriver();
+                break;
             case WeaponActionType.Reload:
                 weaponTx.phase = WeaponTransactionPhase.AwaitingReloadCommit;
                 host.EmitReloadCompleted(weaponTx);
@@ -769,10 +867,20 @@ internal sealed class LeonWeaponTransactionModule
             return;
         }
 
+        if (IsThrowableSwitch)
+        {
+            CancelThrowableSwitch();
+            return;
+        }
+
         weaponTx.cancelled = true;
         weaponTx.phase = WeaponTransactionPhase.Cancelled;
         hasActiveWeaponTx = false;
         host.EmitWeaponInterrupted(weaponTx);
+        if (type == WeaponActionType.Throw)
+        {
+            host.EndWeaponActionOnDriver();
+        }
         if (type == WeaponActionType.KnifeTake || type == WeaponActionType.KnifeHide)
         {
             host.EmitKnifeTransitionInterrupted(weaponTx);
@@ -847,6 +955,12 @@ internal sealed class LeonWeaponTransactionModule
 
         switch (weaponTx.phase)
         {
+            case WeaponTransactionPhase.WaitingForThrowExit:
+                hasActiveWeaponTx = false;
+                weaponTx.phase = WeaponTransactionPhase.Completed;
+                host.FinalizeWeaponActionLayerOnDriver();
+                host.FinishThrowable();
+                break;
             case WeaponTransactionPhase.WaitingForReloadExit:
                 hasActiveWeaponTx = false;
                 weaponTx.phase = WeaponTransactionPhase.Completed;

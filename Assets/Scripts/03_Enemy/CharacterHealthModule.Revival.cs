@@ -22,6 +22,7 @@ public sealed partial class CharacterHealthModule
         {
             return false;
         }
+        pendingDamageFrame = -1;
         currentHealthValue = continuationHealth;
         return true;
     }
@@ -34,6 +35,11 @@ public sealed partial class CharacterHealthModule
     internal bool ScheduleRevivalWait(long revision, double deadline)
     {
         return !deathFact && revivalRules.ScheduleWait(revision, deadline);
+    }
+
+    internal bool InterruptReviving(long revision)
+    {
+        return initialized && !deathFact && currentHealthValue > 0f && revivalRules.InterruptReviving(revision);
     }
 
     internal bool CompleteRevival(long revision, float revivedHealth)

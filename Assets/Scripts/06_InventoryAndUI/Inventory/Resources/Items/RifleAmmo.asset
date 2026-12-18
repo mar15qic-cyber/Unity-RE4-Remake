@@ -48,4 +48,5 @@ MonoBehaviour:
   showInCraftingMenu: 1
   craftIngredientA: 
   craftIngredientB: 
-  description: "\u6B65\u67AA\u5F39\u836F\u3002\u6BCF\u6B21\u5408\u6210\u53EF\u83B7\u5F977\u53D1\u3002"
+  description: "\u6B65\u67AA\u901A\u7528\u5B50\u5F39\uFF0C\u53EF\u4F9B SR M1903 \u6625\u7530\u6B65\u67AA\u4E0E
+    CQBR \u7A81\u51FB\u6B65\u67AA\u5171\u4EAB\u4F7F\u7528\u3002"

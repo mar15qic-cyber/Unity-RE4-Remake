@@ -221,6 +221,58 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
     public bool IsAlive => controller != null && !controller.IsDead;
     public int ActiveSessionId => activeSessionId;
 
+    [Header("地面吞头配对")]
+    public RE4.ChapterOne.ChapterOnePairMotion jawMotion;
+    public NativeQTECameraTracks jawCameras;
+    public AnimationClip jawCounterClip;
+    public AnimationClip jawFatalClip;
+    private IEnemyLethalMutationInterceptor jawMutation;
+
+    internal bool TryCaptureWithJaws(LeonController player)
+    {
+        var manager = EnemyAIManager.Instance;
+        if (controller == null || !controller.OfferingJawCapture || !controller.HasActiveJaws
+            || manager == null || player == null || !player.TryGetComponent(out LeonQTECoordinator coordinator)
+            || !coordinator.CanStart(QTEKind.PlagaSwallow, this, out _)
+            || !manager.TryAcquireQTEReservation(controller, QTEKind.PlagaSwallow))
+        {
+            return false;
+        }
+        bool started = false;
+        try
+        {
+            started = coordinator.TryStart(QTEKind.PlagaSwallow, this, out _);
+            return started;
+        }
+        finally
+        {
+            manager.CompleteQTEAttempt(controller, QTEKind.PlagaSwallow, started);
+        }
+    }
+
+    internal bool SampleJawPair(int session, bool counter, float time)
+    {
+        if (session != activeSessionId || jawMutation == null || released)
+        {
+            return false;
+        }
+        AnimationClip clip = jawFatalClip;
+        if (counter)
+        {
+            clip = jawCounterClip;
+        }
+        return jawMutation.SampleJawPair(session, clip, time);
+    }
+
+    internal void EndJawPair(int session)
+    {
+        if (jawMutation != null && session == activeSessionId)
+        {
+            jawMutation.EndJawPair(session);
+            jawMutation = null;
+        }
+    }
+
     public bool CommitAssassinationResult(int session, float damage)
     {
         if (session <= 0 || session != activeSessionId || controller == null || controller.IsDead)
@@ -532,13 +584,20 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
 
     public bool CanStart(LeonController leon, QTEKind kind, out QTECancelReason reason)
     {
-        if (kind != QTEKind.FrontGrab && kind != QTEKind.RearBiteNeck && kind != QTEKind.KnifeAssassination && kind != QTEKind.ChainsawExecution && kind != QTEKind.GroundFinisher)
+        if (kind != QTEKind.FrontGrab && kind != QTEKind.RearBiteNeck && kind != QTEKind.KnifeAssassination && kind != QTEKind.ChainsawExecution && kind != QTEKind.GroundFinisher && kind != QTEKind.PlagaSwallow)
         {
             reason = QTECancelReason.UnsupportedKind;
             return false;
         }
 
-        if (!IsAvailable || !IsAlive || activeSessionId != 0)
+        bool jawCapture = kind == QTEKind.PlagaSwallow;
+        if (jawCapture && (controller == null || !controller.HasActiveJaws || !controller.OfferingJawCapture
+            || jawMotion == null || jawCameras == null || jawCounterClip == null || jawFatalClip == null))
+        {
+            reason = QTECancelReason.ResourceMissing;
+            return false;
+        }
+        if (!IsAvailable || !IsAlive || activeSessionId != 0 || (controller != null && controller.IsPhaseFourPlagaActive && !jawCapture))
         {
             reason = QTECancelReason.EnemyUnavailable;
             return false;
@@ -550,7 +609,14 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
             return false;
         }
 
-        if ((kind == QTEKind.FrontGrab || kind == QTEKind.RearBiteNeck) && !HasConfirmedGrabContact(leon, kind) && !SatisfySurroundingStandingPosition(leon, kind == QTEKind.FrontGrab))
+        bool unarmedGrab = kind == QTEKind.FrontGrab || kind == QTEKind.RearBiteNeck;
+        if (unarmedGrab && controller != null && controller.BlocksUnarmedGrab)
+        {
+            reason = QTECancelReason.EnemyUnavailable;
+            return false;
+        }
+
+        if (unarmedGrab && !HasConfirmedGrabContact(leon, kind) && !SatisfySurroundingStandingPosition(leon, kind == QTEKind.FrontGrab))
         {
             reason = QTECancelReason.EnemyUnavailable;
             return false;
@@ -677,6 +743,11 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
 
     public bool CanAttemptFrontGrab(LeonController leon)
     {
+        if (controller != null && controller.IsPhaseFourPlagaActive)
+        {
+            return false;
+        }
+
         if (frontGrabDisabled || Time.time < nextFrontGrabAllowedTime)
         {
             return false;
@@ -721,6 +792,12 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
             return false;
         }
 
+        if (leon.ReserveRecovery || !EnemyAIManager.HasInstance ||
+            EnemyAIManager.Instance.FindRearPartner(controller, leon) == null)
+        {
+            rearStrategyDecisionPassed = false;
+            return false;
+        }
         return EvaluateRearGrabProbability();
     }
 
@@ -772,7 +849,7 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
             return false;
         }
 
-        if (controller.TryGetComponent<EnemyHeldWeapon>(out var heldWeapon) && heldWeapon.IsHeld)
+        if (controller.BlocksUnarmedGrab)
         {
             return false;
         }
@@ -1023,7 +1100,7 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
             return false;
         }
 
-        if (!IsAvailable || !IsAlive || activeSessionId != 0 || activeBodyTechniqueSessionId != 0)
+        if (!IsAvailable || !IsAlive || activeSessionId != 0 || activeBodyTechniqueSessionId != 0 || (controller != null && controller.IsPhaseFourPlagaActive))
         {
             reason = QTECancelReason.EnemyUnavailable;
             return false;
@@ -1226,11 +1303,12 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
             return false;
         }
 
-        float damage = bodyTechniqueDamage;
+        float actionScale = 1f;
         if (actionType == FullBodyActionType.QTESpinningHookKick)
         {
-            damage *= Mathf.Max(0f, spinningHookDamageMultiplier);
+            actionScale = Mathf.Max(0f, spinningHookDamageMultiplier);
         }
+        float damage = DamageResolutionModule.ResolveTechniqueDamage(controller, bodyTechniqueDamage) * actionScale;
 
         // hitPoint（命中点位置）：使用位置：作为 VillagerController.TakeBodyTechniqueDamage(float, Vector3) 的参数、作为 VillagerQTEParticipant.ApplyBodyTechniqueSplashDamage(float, Vector3, Transform) 的参数、VillagerQTEParticipant.ApplyBodyTechniqueHit(int, FullBodyActionType, Transform)。
         if (attacker != null && UsesNativeBodyTechnique)
@@ -1281,6 +1359,7 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
         global::VillagerController receiverValue21 = controller;
         if (!global::System.Object.ReferenceEquals(receiverValue21, null))
         {
+            CombatEventDispatcher.PublishEnemyDamageContext(receiverValue21, 2, 3);
             receiverValue21.TakeBodyTechniqueDamage(damage, hitPoint);
         }
 
@@ -1312,7 +1391,7 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
         {
             RestoreBodyTechniqueRuntimeSystems(releasedSessionId);
         }
-        ApplyBodyTechniqueSplashDamage(damage, hitPoint, attacker);
+        ApplyBodyTechniqueSplashDamage(actionScale, hitPoint, attacker);
         return true;
     }
 
@@ -1368,7 +1447,25 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
         }
     }
 
-    private void ApplyBodyTechniqueSplashDamage(float mainDamage, Vector3 mainHitPoint, Transform attacker)
+    // 仅在被摔出的身体经过时触发，沿用现有倒地与位移审批。
+    internal static void ReceiveThrowImpact(VillagerController actor, Vector3 direction, bool direct, float damage)
+    {
+        Vector3 source = actor.transform.position - direction;
+        if (direct && actor.combatModule.TryBeginDominoKnockdown(source, direction, .85f, 1, damage))
+        {
+            return;
+        }
+        Vector3 point = actor.transform.position + Vector3.up;
+        actor.TakeHeavyFrontDamage(damage, point);
+        if (actor.IsDead)
+        {
+            return;
+        }
+        actor.combatModule.BeginStandingRecoil(false, "挣脱撞击");
+        actor.BeginExternalKnockback(direction, .38f, .22f);
+    }
+
+    private void ApplyBodyTechniqueSplashDamage(float actionScale, Vector3 mainHitPoint, Transform attacker)
     {
         if (!enableBodyTechniqueSplashDamage || bodyTechniqueSplashRadius <= 0f || bodyTechniqueSplashDamageMultiplier <= 0f || bodyTechniqueSplashMaxTargets == 0)
         {
@@ -1395,7 +1492,7 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
         attackForward.Normalize();
         float radiusSqr = bodyTechniqueSplashRadius * bodyTechniqueSplashRadius;
         float halfAngle = bodyTechniqueSplashAngle * 0.5f;
-        float splashDamage = mainDamage * bodyTechniqueSplashDamageMultiplier;
+        float splashScale = actionScale * bodyTechniqueSplashDamageMultiplier;
         int appliedCount = 0;
         VillagerQTEParticipant[] candidates = FindObjectsByType<VillagerQTEParticipant>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
         foreach (var candidate in candidates)
@@ -1422,6 +1519,8 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
             Vector3 hitPoint = Vector3.Lerp(candidate.transform.position + Vector3.up * 1.1f, mainHitPoint, 0.25f);
             candidate.controller.StopAndClearMovement();
             candidate.controller.SetMovementMode(EnemyMovementMode.FullyStopped);
+            float splashDamage = DamageResolutionModule.ResolveTechniqueDamage(candidate.controller, bodyTechniqueDamage) * splashScale;
+            CombatEventDispatcher.PublishEnemyDamageContext(candidate.controller, CombatEventDispatcher.TechniqueSplashCode, 3);
             candidate.controller.TakeHeavyFrontDamage(splashDamage, hitPoint);
             float proximity = 1f - Mathf.Clamp01(offset.magnitude / bodyTechniqueSplashRadius);
             float travelScale = Mathf.Lerp(.7f, .9f, proximity);
@@ -1622,6 +1721,15 @@ public partial class VillagerQTEParticipant : MonoBehaviour, IEnemyQTEParticipan
             return false;
         }
 
+        if (kind == QTEKind.PlagaSwallow)
+        {
+            jawMutation = GetComponent<IEnemyLethalMutationInterceptor>();
+            if (!controller.OfferingJawCapture || jawMutation == null || !jawMutation.BeginJawPair(sessionId))
+            {
+                jawMutation = null;
+                return false;
+            }
+        }
         activeSessionId = sessionId;
         activeKind = kind;
         released = false;

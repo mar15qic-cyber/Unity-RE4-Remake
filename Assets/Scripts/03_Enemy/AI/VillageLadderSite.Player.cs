@@ -898,6 +898,10 @@ public sealed partial class VillageLadderSite
             return;
         }
 
+        if (AudioManager.HasInstance && climbingPlayer != null)
+        {
+            AudioManager.Instance.PlayBodyGround(climbingPlayer.transform, false, Physics.DefaultRaycastLayers);
+        }
         if (climbCamera != null)
         {
             climbCamera.NotifyDropImpact(Mathf.Abs(climbBody.linearVelocity.y));

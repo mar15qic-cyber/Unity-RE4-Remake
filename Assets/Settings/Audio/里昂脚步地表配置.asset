@@ -14,20 +14,29 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   surfaces:
   - surfaceType: 0
-    walkEvent: {fileID: 11400000, guid: a08440814bbc57c49a01826b2e7a442d, type: 2}
-    runEvent: {fileID: 11400000, guid: 2a9dd7b132c32364a9aa5edc9e5cadf0, type: 2}
-    crouchEvent: {fileID: 11400000, guid: 31c106e321d3e0b4598fcf15300aa730, type: 2}
+    walkEvent: {fileID: 11400000, guid: f993d3788bb91e84b99ee8454ff17070, type: 2}
+    runEvent: {fileID: 11400000, guid: c955467181db5e148bc377f781203edd, type: 2}
+    sprintEvent: {fileID: 11400000, guid: 59d5073be1b1ecf4e9be153f819bc507, type: 2}
+    crouchEvent: {fileID: 11400000, guid: 3c87491ac1f0e6c41b2398db3b6b9854, type: 2}
   - surfaceType: 4
-    walkEvent: {fileID: 11400000, guid: df36986173fad0a4cba4cfcf133d3c9a, type: 2}
-    runEvent: {fileID: 11400000, guid: 5b30e7311ffd78d4d9060150283654d0, type: 2}
-    crouchEvent: {fileID: 11400000, guid: 6ad4844a4a220fb43863e0d592a6df64, type: 2}
+    walkEvent: {fileID: 11400000, guid: 66d50f6446aec1d43ad43ece1c3d9b1c, type: 2}
+    runEvent: {fileID: 11400000, guid: 84b900eb4a0abfb41bacaf2ac9a033b9, type: 2}
+    sprintEvent: {fileID: 11400000, guid: cc4a19b3ca6bcd94ea4976099e09bca8, type: 2}
+    crouchEvent: {fileID: 11400000, guid: 8af25ed427898f146a6faf1e052bdb5a, type: 2}
   - surfaceType: 6
-    walkEvent: {fileID: 11400000, guid: f1cd461c957e99a4ca9d5b3b07724e43, type: 2}
-    runEvent: {fileID: 11400000, guid: cba64815891821e4cad08765d1d4ccc2, type: 2}
-    crouchEvent: {fileID: 11400000, guid: 072d12a3f492f5c42b3fd408114601dc, type: 2}
+    walkEvent: {fileID: 11400000, guid: c253a16d3b65eb04cbceac94ea81cedd, type: 2}
+    runEvent: {fileID: 11400000, guid: d63853095e3915747a3a793dd52d79e5, type: 2}
+    sprintEvent: {fileID: 11400000, guid: 20895ee53d20a374eb28b970b9865fec, type: 2}
+    crouchEvent: {fileID: 11400000, guid: 50456ede5505a9b4dbf77d9e61f7e1a0, type: 2}
   - surfaceType: 1
-    walkEvent: {fileID: 11400000, guid: f34b15cca796a0a4983332d60e2bd8f0, type: 2}
-    runEvent: {fileID: 11400000, guid: 4c3af802dde47ce4f863c867fa9754ca, type: 2}
-    crouchEvent: {fileID: 11400000, guid: 3d6d57e70d126c94c906ae247f0e0194, type: 2}
-  defaultWalkEvent: {fileID: 11400000, guid: f1cd461c957e99a4ca9d5b3b07724e43, type: 2}
-  defaultRunEvent: {fileID: 11400000, guid: cba64815891821e4cad08765d1d4ccc2, type: 2}
+    walkEvent: {fileID: 11400000, guid: 3f40a62c7ef57c64497793f6039ba782, type: 2}
+    runEvent: {fileID: 11400000, guid: 25e5b0fc902cf9f47a043737e953db41, type: 2}
+    sprintEvent: {fileID: 11400000, guid: 6f7c7bb8ea24ca74fb009c2e29883b76, type: 2}
+    crouchEvent: {fileID: 11400000, guid: df62b8cf1fd5c3441af3cf848f5b60cb, type: 2}
+  - surfaceType: 8
+    walkEvent: {fileID: 11400000, guid: 529ae9791e5bf814b977d4023f77a68b, type: 2}
+    runEvent: {fileID: 11400000, guid: ad7c45ee2f306d24eb5948eed95fc964, type: 2}
+    sprintEvent: {fileID: 11400000, guid: 64c4242154ba3934bb22bd672d55e6c6, type: 2}
+    crouchEvent: {fileID: 11400000, guid: 650389c84ff0d214a9506d413751bbf2, type: 2}
+  defaultWalkEvent: {fileID: 11400000, guid: c253a16d3b65eb04cbceac94ea81cedd, type: 2}
+  defaultRunEvent: {fileID: 11400000, guid: d63853095e3915747a3a793dd52d79e5, type: 2}

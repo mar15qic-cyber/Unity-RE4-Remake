@@ -42,9 +42,14 @@ public class HealthComponent : MonoBehaviour
     /// <summary>按指定上限初始化满血（通常在角色启动时调用）。</summary>
     public void Initialize(float max)
     {
-        InitialMaximum = max;
+        RestoreSessionHealth(max, max, max);
+    }
+
+    internal void RestoreSessionHealth(float initial, float max, float current)
+    {
+        InitialMaximum = initial;
         maxHealth = max;
-        currentHealth = maxHealth;
+        currentHealth = Mathf.Clamp(current, 0f, max);
         global::System.Action<float, float> receiverValue2 = OnHealthChanged;
         if (!global::System.Object.ReferenceEquals(receiverValue2, null))
         {

@@ -647,6 +647,33 @@ public class StorageBoxUI : MonoBehaviour
             }
 
             icon.raycastTarget = false;
+            Transform badgeTransform = iconTransform.Find("ScopeBadge");
+            Image badgeImage = null;
+            if (badgeTransform != null)
+            {
+                badgeImage = badgeTransform.GetComponent<Image>();
+            }
+            else if (gi.HasAttachedScope)
+            {
+                GameObject badgeGo = new GameObject("ScopeBadge", typeof(Image));
+                badgeGo.transform.SetParent(iconTransform, false);
+                RectTransform badgeRt = badgeGo.GetComponent<RectTransform>();
+                Vector2 bottomRight = new Vector2(1f, 0f);
+                badgeRt.anchorMin = bottomRight;
+                badgeRt.anchorMax = bottomRight;
+                badgeRt.pivot = bottomRight;
+                badgeRt.anchoredPosition = new Vector2(-2f, 2f);
+                badgeRt.sizeDelta = new Vector2(18f, 18f);
+                badgeImage = badgeGo.GetComponent<Image>();
+                badgeImage.sprite = InventoryPresentationConfiguration.GetAttachmentBadgeSprite();
+                badgeImage.color = Color.white;
+                badgeImage.raycastTarget = false;
+            }
+
+            if (badgeImage != null)
+            {
+                badgeImage.gameObject.SetActive(gi.HasAttachedScope);
+            }
         }
 
         Transform labelTransform = go.transform.Find("Label");
@@ -662,7 +689,17 @@ public class StorageBoxUI : MonoBehaviour
 
         if (label != null)
         {
-            label.text = gi.item.displayName + "　× " + gi.count;
+            string scopeTag;
+            if (gi.HasAttachedScope)
+            {
+                scopeTag = " [瞄准镜]";
+            }
+            else
+            {
+                scopeTag = string.Empty;
+            }
+
+            label.text = gi.item.displayName + scopeTag + "　× " + gi.count;
             label.color = Color.white;
         }
 

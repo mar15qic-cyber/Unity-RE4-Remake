@@ -14,6 +14,29 @@ public sealed partial class CharacterHealthModule : MonoBehaviour
     public bool HasDeath => !initialized || deathFact;
     public bool Ready => initialized;
 
+    // 仅在实际扣至零时锁定来源，死亡动画延迟不影响归属。
+    private int pendingDamageFrame = -1;
+    private (int method, int category) pendingDamageSource;
+    internal (int method, int category) FatalDamageSource { get; private set; }
+
+    internal void StageDamageSource(int method, int category)
+    {
+        if (!deathFact)
+        {
+            pendingDamageFrame = Time.frameCount;
+            pendingDamageSource = (method, category);
+        }
+    }
+
+    private void CaptureFatalSource()
+    {
+        if (pendingDamageFrame == Time.frameCount)
+        {
+            FatalDamageSource = pendingDamageSource;
+        }
+        pendingDamageFrame = -1;
+    }
+
     /// <summary>由角色启动入口显式调用一次，不依赖组件启动回调的先后顺序。</summary>
     internal void Initialize(float initialHealth)
     {
@@ -58,9 +81,11 @@ public sealed partial class CharacterHealthModule : MonoBehaviour
         currentHealthValue = Mathf.Max(0f, currentHealthValue - damage);
         if (currentHealthValue <= 0f)
         {
+            CaptureFatalSource();
             deathFact = true;
             revivalRules.ConfirmDeath();
         }
+        pendingDamageFrame = -1;
 
         return originalHealth - currentHealthValue;
     }
@@ -78,6 +103,7 @@ public sealed partial class CharacterHealthModule : MonoBehaviour
             return false;
         }
 
+        CaptureFatalSource();
         currentHealthValue = 0f;
         deathFact = true;
         revivalRules.ConfirmDeath();
@@ -97,6 +123,7 @@ public sealed partial class CharacterHealthModule : MonoBehaviour
             throw new ArgumentException("验证生命必须为有限正值");
         }
 
+        pendingDamageFrame = -1;
         currentHealthValue = health;
     }
 
@@ -111,6 +138,9 @@ public sealed partial class CharacterHealthModule : MonoBehaviour
         currentHealthValue = initialHealth;
         deathFact = initialHealth <= 0f;
         initialized = true;
+        pendingDamageFrame = -1;
+        pendingDamageSource = default;
+        FatalDamageSource = default;
         revivalRules.ResetForPool();
     }
 }

@@ -64,9 +64,19 @@ public class CrosshairUI : MonoBehaviour
     /// <summary>视觉表现状态是否已初始化。</summary>
     private bool visualStateInitialized;
     private bool previousShowDot;
+#if UNITY_EDITOR
+    private UnityEngine.UI.Outline whiteboxOutline;
+#endif
     private bool previousShowCross;
     private float lineUnit = 1f;
     private ShotgunArcCrosshair shotgunAmmoCrosshair;
+    private UnityEngine.UI.RawImage scopeOverlay;
+    private Material scopeGlass;
+    private Text zoomHint;
+    private Image zoomKey;
+    private LeonInputBridge zoomInput;
+    private Texture2D scopeOverlayTexture;
+    private bool scopeOverlayTextureIsProcedural;
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -86,6 +96,19 @@ public class CrosshairUI : MonoBehaviour
         if (centerDotImage != null)
         {
             originalCenterSprite = centerDotImage.overrideSprite;
+#if UNITY_EDITOR
+            if (gameObject.scene.path == "Assets/Scenes/EnemyCombatWhitebox.unity")
+            {
+                whiteboxOutline = centerDotImage.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                whiteboxOutline.effectColor = new Color(0f, 0f, 0f, 0.95f);
+                foreach (RectTransform line in new[] { lineTop, lineBottom, lineLeft, lineRight })
+                {
+                    var outline = line.gameObject.AddComponent<UnityEngine.UI.Outline>();
+                    outline.effectColor = whiteboxOutline.effectColor;
+                    outline.effectDistance = new Vector2(1f, -1f);
+                }
+            }
+#endif
             knifeDotSprite = Resources.Load<Sprite>("UI/KnifeReticle");
         }
         ResolvePlayer();
@@ -97,10 +120,44 @@ public class CrosshairUI : MonoBehaviour
 
     void OnDestroy()
     {
+        if (scopeGlass != null)
+        {
+            Destroy(scopeGlass);
+        }
+        if (laserMount != null)
+        {
+            Destroy(laserMount.gameObject);
+        }
         SetSubscribedWeapon(null);
+        if (scopeOverlay != null)
+        {
+            Destroy(scopeOverlay.gameObject);
+            if (scopeOverlayTextureIsProcedural && scopeOverlayTexture != null)
+            {
+                Destroy(scopeOverlayTexture);
+            }
+            scopeOverlay = null;
+            scopeOverlayTexture = null;
+            scopeOverlayTextureIsProcedural = false;
+        }
         if (Instance == this)
         {
             Instance = null;
+        }
+    }
+
+    private void OnEnable()
+    {
+        Camera.onPreCull += RefreshLaserBeforeRender;
+    }
+
+    void OnDisable()
+    {
+        Camera.onPreCull -= RefreshLaserBeforeRender;
+        HideLaser();
+        if (scopeOverlay != null)
+        {
+            HideScopeOverlay();
         }
     }
 
@@ -116,8 +173,10 @@ public class CrosshairUI : MonoBehaviour
             ResolvePlayer();
             if (leon == null || weaponHandler == null)
             {
+                HideLaser();
                 RecoverFireBloom();
                 SetVisualState(false, false);
+                SetScopeOverlay(0f);
                 return;
             }
         }
@@ -125,10 +184,34 @@ public class CrosshairUI : MonoBehaviour
         RefreshWeaponConfig(false);
         bool gameplayVisible = GameUIManager.Instance == null || GameUIManager.Instance.currentState == GameUIManager.State.Gameplay;
         bool isReloading = leon.currentState == LeonState.Reloading;
+        float scopeWeight = 0f;
+        bool usesSpringfieldSight = false;
+        bool isSpringfieldBoltCycling = false;
+        if (leon.CameraController != null && leon.CameraController.gameplayDriver != null)
+        {
+            RE4RThirdPersonCamera cameraDriver = leon.CameraController.gameplayDriver;
+            usesSpringfieldSight = cameraDriver.IsSpringfieldSightView;
+            isSpringfieldBoltCycling = cameraDriver.IsSpringfieldBoltCycling;
+            if (usesSpringfieldSight && gameplayVisible)
+            {
+                scopeWeight = cameraDriver.ScopeOverlayWeight;
+            }
+        }
+        SetScopeOverlay(scopeWeight);
         // visible（是否可见）：使用位置：作为 CrosshairUI.SetVisualState(bool, bool) 的参数、CrosshairUI.Update()。
         bool poseReady = leon.AnimDriver == null || leon.AnimDriver.CanShowAimReticle;
         bool guardAiming = knifeCombat != null && knifeCombat.IsGuardAiming;
         bool useKnifeDot = guardAiming || currentWeaponType == WeaponType.Knife;
+        bool showWhiteboxDot = false;
+#if UNITY_EDITOR
+        showWhiteboxDot = whiteboxOutline != null && gameplayVisible && !usesSpringfieldSight
+            && !isSpringfieldBoltCycling && leon.currentState != LeonState.QTE
+            && leon.currentState != LeonState.Dead && leon.currentState != LeonState.MeleeAttacking;
+        if (showWhiteboxDot && !guardAiming && !leon.IsAiming)
+        {
+            useKnifeDot = false;
+        }
+#endif
         if (guardReticleActive != useKnifeDot && centerDotImage != null)
         {
             if (useKnifeDot)
@@ -142,7 +225,7 @@ public class CrosshairUI : MonoBehaviour
         }
         guardReticleActive = useKnifeDot;
         bool visible = gameplayVisible && (guardAiming || leon.IsAiming && poseReady)
-            && !isReloading && currentConfig != null;
+            && !isReloading && currentConfig != null && !usesSpringfieldSight && !isSpringfieldBoltCycling;
         if (visible)
         {
             if (aimSettleProgress == 0f)
@@ -160,7 +243,301 @@ public class CrosshairUI : MonoBehaviour
             RecoverFireBloom();
         }
 
-        SetVisualState(visible, false);
+        bool laserActive = UpdateLaser(visible && !guardAiming && currentWeaponType == WeaponType.Pistol);
+        SetVisualState(visible && !laserActive, false, showWhiteboxDot && !laserActive);
+    }
+
+    private LineRenderer laserBeam;
+    private Transform laserDot;
+    private Transform laserMount;
+    private Transform laserOwner;
+
+    private void HideLaser()
+    {
+        if (laserBeam != null)
+        {
+            laserBeam.enabled = false;
+        }
+        if (laserDot != null)
+        {
+            laserDot.gameObject.SetActive(false);
+        }
+    }
+
+    private bool UpdateLaser(bool aiming)
+    {
+        WeaponBase pistol = weaponHandler.pistol;
+        bool equipped = InventoryManager.HasInstance && InventoryManager.Instance.HasPistolLaser;
+        if (pistol == null || pistol.muzzlePoint == null || !equipped)
+        {
+            HideLaser();
+            if (laserMount != null)
+            {
+                laserMount.gameObject.SetActive(false);
+            }
+            return false;
+        }
+
+        if (laserOwner != pistol.muzzlePoint)
+        {
+            HideLaser();
+            if (laserMount != null)
+            {
+                Destroy(laserMount.gameObject);
+            }
+
+            GameObject prefab = Resources.Load<GameObject>("P1Equipment/PistolLaserMount");
+            if (prefab == null)
+            {
+                return false;
+            }
+            laserOwner = pistol.muzzlePoint;
+            laserMount = Instantiate(prefab, laserOwner, false).transform;
+            // 枪口位于导入骨架下，配件预制件已经按米制作，不能再次继承导入倍率。
+            Vector3 scale = laserOwner.lossyScale;
+            laserMount.localScale = new Vector3(
+                1f / Mathf.Max(0.0001f, Mathf.Abs(scale.x)),
+                1f / Mathf.Max(0.0001f, Mathf.Abs(scale.y)),
+                1f / Mathf.Max(0.0001f, Mathf.Abs(scale.z)));
+            laserBeam = laserMount.GetComponentInChildren<LineRenderer>(true);
+            laserDot = laserMount.Find("LaserDot");
+        }
+
+        if (laserMount == null || laserBeam == null || laserDot == null)
+        {
+            return false;
+        }
+        if (!laserMount.gameObject.activeSelf)
+        {
+            laserMount.gameObject.SetActive(true);
+        }
+        if (!aiming || !laserMount.gameObject.activeInHierarchy || leon.CameraController == null
+            || leon.currentState == LeonState.Dead || leon.currentState == LeonState.QTE)
+        {
+            HideLaser();
+            return false;
+        }
+
+        AimResolver resolver = leon.CameraController.aimResolver;
+        if (resolver == null || !resolver.IsConfigured)
+        {
+            HideLaser();
+            return false;
+        }
+
+        laserBeam.enabled = true;
+        return true;
+    }
+
+    private void RefreshLaserBeforeRender(Camera camera)
+    {
+        if (laserBeam == null || !laserBeam.enabled || !laserBeam.gameObject.activeInHierarchy
+            || laserDot == null || leon == null || leon.CameraController == null || weaponHandler == null)
+        {
+            return;
+        }
+        AimResolver resolver = leon.CameraController.aimResolver;
+        WeaponBase pistol = weaponHandler.pistol;
+        if (resolver == null || camera != resolver.mainCamera || pistol == null || pistol.data == null)
+        {
+            return;
+        }
+        // 以最终镜头为准，避免先于镜头更新而使用上一帧的落点。
+        Vector3 start = laserBeam.transform.position;
+        Vector3 end = resolver.Resolve(pistol.data.range);
+        bool showDot = resolver.HasWorldHit;
+        if (Physics.Linecast(start, end, out RaycastHit obstruction, resolver.aimMask, QueryTriggerInteraction.Ignore)
+            && obstruction.collider.GetComponentInParent<LeonController>() == null)
+        {
+            end = obstruction.point;
+            showDot = true;
+        }
+
+        laserBeam.SetPosition(0, start);
+        laserBeam.SetPosition(1, end);
+        laserDot.gameObject.SetActive(showDot);
+        if (showDot)
+        {
+            Vector3 offset = resolver.mainCamera.transform.position - end;
+            laserDot.position = end + offset.normalized * 0.008f;
+            Camera view = resolver.mainCamera;
+            float depth = Vector3.Dot(-offset, view.transform.forward);
+            float halfHeight = depth * Mathf.Tan(view.fieldOfView * Mathf.Deg2Rad * 0.5f);
+            float radius = halfHeight * 5f / Mathf.Max(1, view.pixelHeight);
+            laserDot.localScale = Vector3.one * Mathf.Clamp(radius, 0.0005f, 0.08f);
+        }
+    }
+
+    private void SetScopeOverlay(float weight)
+    {
+        if (weight <= 0.001f || targetCanvas == null)
+        {
+            if (scopeOverlay != null)
+            {
+                HideScopeOverlay();
+            }
+            return;
+        }
+
+        if (scopeOverlay == null)
+        {
+            var node = new GameObject("春田瞄准镜视野", typeof(RectTransform), typeof(UnityEngine.UI.RawImage));
+            node.transform.SetParent(targetCanvas.transform, false);
+            node.transform.SetAsFirstSibling();
+            scopeOverlay = node.GetComponent<UnityEngine.UI.RawImage>();
+            scopeOverlay.raycastTarget = false;
+            scopeOverlay.rectTransform.anchorMin = Vector2.zero;
+            scopeOverlay.rectTransform.anchorMax = Vector2.one;
+            scopeOverlay.rectTransform.offsetMin = Vector2.zero;
+            scopeOverlay.rectTransform.offsetMax = Vector2.zero;
+            Texture2D authoredOverlay = Resources.Load<Texture2D>("UI/RE4R_RifleScopeOverlay");
+            if (authoredOverlay != null)
+            {
+                scopeOverlayTexture = authoredOverlay;
+                scopeOverlayTextureIsProcedural = false;
+            }
+            else
+            {
+                scopeOverlayTexture = BuildScopeOverlayTexture();
+                scopeOverlayTextureIsProcedural = true;
+            }
+            scopeOverlay.texture = scopeOverlayTexture;
+        }
+
+        Vector2 size = scopeOverlay.rectTransform.rect.size;
+        if (!scopeOverlayTextureIsProcedural && scopeOverlayTexture != null && scopeOverlayTexture.height > 0 && size.y > 1f)
+        {
+            float texAspect = (float)scopeOverlayTexture.width / scopeOverlayTexture.height;
+            float screenAspect = size.x / size.y;
+            float uvWidth = screenAspect / texAspect;
+            scopeOverlay.uvRect = new Rect((1f - uvWidth) * 0.5f, 0f, uvWidth, 1f);
+        }
+        else
+        {
+            float diameter = Mathf.Max(1f, Mathf.Min(size.x, size.y));
+            Vector2 scale = size / diameter;
+            scopeOverlay.uvRect = new Rect((1f - scale.x) * 0.5f, (1f - scale.y) * 0.5f, scale.x, scale.y);
+        }
+        scopeOverlay.color = new Color(1f, 1f, 1f, weight);
+        scopeOverlay.enabled = true;
+        UpdateZoomHint(weight);
+    }
+
+    private void HideScopeOverlay()
+    {
+        scopeOverlay.enabled = false;
+        if (zoomHint != null)
+        {
+            zoomHint.gameObject.SetActive(false);
+        }
+    }
+
+    private void UpdateZoomHint(float weight)
+    {
+        if (zoomHint == null)
+        {
+            zoomHint = new GameObject("倍率提示", typeof(RectTransform), typeof(Text), typeof(Shadow)).GetComponent<Text>();
+            RectTransform rect = zoomHint.rectTransform;
+            rect.SetParent(scopeOverlay.transform, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.055f);
+            rect.sizeDelta = new Vector2(320f, 44f);
+            zoomHint.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            zoomHint.fontSize = 25;
+            zoomHint.alignment = TextAnchor.MiddleCenter;
+            zoomHint.raycastTarget = false;
+            zoomKey = new GameObject("倍率按键", typeof(RectTransform), typeof(Image)).GetComponent<Image>();
+            zoomKey.rectTransform.SetParent(rect, false);
+            zoomKey.rectTransform.sizeDelta = new Vector2(54f, 34f);
+            zoomKey.rectTransform.anchoredPosition = new Vector2(-32f, 0f);
+            zoomKey.preserveAspect = true;
+            zoomKey.raycastTarget = false;
+            zoomKey.sprite = Resources.Load<Sprite>("NativeInteractionArt/Key_Alt");
+            Shader shader = Resources.Load<Shader>("P1Equipment/ScopeGlass");
+            if (shader != null && shader.isSupported)
+            {
+                scopeGlass = new Material(shader);
+            }
+        }
+        Material activeGlass = null;
+        if (weight < 0.95f || leon == null || leon.CameraController == null)
+        {
+            zoomHint.gameObject.SetActive(false);
+            scopeOverlay.material = null;
+            return;
+        }
+        var driver = leon.CameraController.gameplayDriver;
+        if (driver == null)
+        {
+            zoomHint.gameObject.SetActive(false);
+            scopeOverlay.material = null;
+            return;
+        }
+        if (scopeGlass != null)
+        {
+            float housing = 0f;
+            if (driver.HasScopeHousing)
+            {
+                housing = 1f;
+            }
+            scopeGlass.SetFloat("_Housing", housing);
+            scopeGlass.SetFloat("_Blur", driver.ScopeGlassBlur);
+            scopeGlass.SetFloat("_Aspect", scopeOverlay.rectTransform.rect.width / Mathf.Max(1f, scopeOverlay.rectTransform.rect.height));
+            activeGlass = scopeGlass;
+        }
+        scopeOverlay.material = activeGlass;
+        if (zoomInput == null && !leon.TryGetComponent(out zoomInput))
+        {
+            zoomHint.gameObject.SetActive(false);
+            scopeOverlay.material = null;
+            return;
+        }
+        string path = zoomInput.ReadPromptBinding("FreeLook", true);
+        bool alt = zoomKey.sprite != null && string.Equals(path, "<Keyboard>/leftAlt", System.StringComparison.OrdinalIgnoreCase);
+        zoomKey.enabled = alt;
+        string label = "1×";
+        if (driver.ScopeMagnification == 2)
+        {
+            label = "2×";
+        }
+        if (alt)
+        {
+            zoomHint.text = "       " + label;
+        }
+        else
+        {
+            zoomHint.text = zoomInput.ReadPromptBinding("FreeLook") + "   " + label;
+        }
+        zoomHint.rectTransform.localScale = Vector3.one * (scopeOverlay.rectTransform.rect.height / 1080f);
+        zoomHint.gameObject.SetActive(true);
+    }
+
+    private static Texture2D BuildScopeOverlayTexture()
+    {
+        const int size = 512;
+        var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        texture.name = "春田瞄准镜遮罩";
+        texture.wrapMode = TextureWrapMode.Clamp;
+        var pixels = new Color32[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float horizontal = Mathf.Abs((x + 0.5f) / size - 0.5f);
+                float vertical = Mathf.Abs((y + 0.5f) / size - 0.5f);
+                float radius = Mathf.Sqrt(horizontal * horizontal + vertical * vertical);
+                float alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.435f, 0.474f, radius));
+                bool fineReticle = Mathf.Min(horizontal, vertical) <= 0.002f && radius < 0.38f;
+                bool outerPost = Mathf.Min(horizontal, vertical) <= 0.006f && radius > 0.24f && radius < 0.447f;
+                if (fineReticle || outerPost)
+                {
+                    alpha = Mathf.Max(alpha, 0.9f);
+                }
+                pixels[y * size + x] = new Color32(4, 6, 6, (byte)Mathf.RoundToInt(alpha * 255f));
+            }
+        }
+        texture.SetPixels32(pixels);
+        texture.Apply(false, true);
+        return texture;
     }
 
     void ResolvePlayer()
@@ -211,7 +588,11 @@ public class CrosshairUI : MonoBehaviour
         }
 
         CrosshairConfig inspectorConfig = GetInspectorConfig(currentWeaponType);
-        if (inspectorConfig != null)
+        if (weaponConfig != null && currentWeaponType is (WeaponType.RiotGun or WeaponType.Stingray))
+        {
+            currentConfig = weaponConfig;
+        }
+        else if (inspectorConfig != null)
         {
             currentConfig = inspectorConfig;
         }
@@ -289,7 +670,10 @@ public class CrosshairUI : MonoBehaviour
             case WeaponType.Pistol:
                 return pistolConfig;
             case WeaponType.Rifle:
+            case WeaponType.Stingray:
+            case WeaponType.SpringfieldM1903:
                 return rifleConfig;
+            case WeaponType.RiotGun:
             case WeaponType.Shotgun:
                 return shotgunConfig;
             case WeaponType.Knife:
@@ -314,12 +698,15 @@ public class CrosshairUI : MonoBehaviour
 
                 return fallbackPistolConfig;
             case WeaponType.Rifle:
+            case WeaponType.Stingray:
+            case WeaponType.SpringfieldM1903:
                 if (fallbackRifleConfig == null)
                 {
                     fallbackRifleConfig = CreateFallbackConfig("步枪后备准心", CrosshairType.Cross, 9f, 54f, 7f, true);
                 }
 
                 return fallbackRifleConfig;
+            case WeaponType.RiotGun:
             case WeaponType.Shotgun:
                 if (fallbackShotgunConfig == null)
                 {
@@ -385,10 +772,19 @@ public class CrosshairUI : MonoBehaviour
             return;
         }
 
-        if (currentWeaponType == WeaponType.Shotgun)
+        if ((currentWeaponType == WeaponType.Shotgun || currentWeaponType == WeaponType.RiotGun))
         {
             if (shotgunAmmoCrosshair != null)
-                shotgunAmmoCrosshair.SetLayoutScale(ReadCanvasUnit(shotgunAmmoCrosshair.transform.parent));
+            {
+                float scale = ReadCanvasUnit(shotgunAmmoCrosshair.transform.parent);
+                if (currentWeaponType == WeaponType.RiotGun)
+                {
+                    float ratio = currentConfig.maxSize / Mathf.Max(1f, currentConfig.minSize);
+                    scale *= Mathf.Lerp(1f, ratio, fireBloom);
+                    RecoverFireBloom();
+                }
+                shotgunAmmoCrosshair.SetLayoutScale(scale);
+            }
             return;
         }
 
@@ -458,6 +854,13 @@ public class CrosshairUI : MonoBehaviour
 
         float lineLength = currentConfig.lineLength;
         float gap = (displayedSize + lineLength * 0.5f) * lineUnit;
+#if UNITY_EDITOR
+        if (whiteboxOutline != null)
+        {
+            // 留出中心点和描边的空间，同时保留原有的动态扩散量。
+            gap += 5f / Mathf.Max(0.01f, lineTop.parent.lossyScale.x);
+        }
+#endif
         SetPosition(lineTop, 0f, gap);
         SetPosition(lineBottom, 0f, -gap);
         SetPosition(lineLeft, -gap, 0f);
@@ -484,6 +887,12 @@ public class CrosshairUI : MonoBehaviour
 
         // thickness（厚度）：保存 Mathf.Max(float, float) 的返回结果，供当前步骤使用。使用位置：作为 CrosshairUI.SetSize(RectTransform, float, float) 的参数。
         lineUnit = ReadLineUnit();
+#if UNITY_EDITOR
+        if (whiteboxOutline != null)
+        {
+            lineUnit = Mathf.Max(lineUnit, 0.5f / Mathf.Max(0.01f, lineTop.lossyScale.x));
+        }
+#endif
         float thickness = Mathf.Max(1f, currentConfig.thickness) * lineUnit;
         float length = Mathf.Max(2f, currentConfig.lineLength) * lineUnit;
         SetSize(lineTop, thickness, length);
@@ -496,7 +905,7 @@ public class CrosshairUI : MonoBehaviour
         }
     }
 
-    void SetVisualState(bool visible, bool immediate)
+    void SetVisualState(bool visible, bool immediate, bool showWhiteboxDot = false)
     {
         CrosshairType type;
         if (currentConfig != null)
@@ -508,9 +917,20 @@ public class CrosshairUI : MonoBehaviour
             type = CrosshairType.None;
         }
 
-        bool showShotgunAmmo = visible && !guardReticleActive && currentWeaponType == WeaponType.Shotgun;
+        bool showShotgunAmmo = visible && !guardReticleActive && (currentWeaponType == WeaponType.Shotgun || currentWeaponType == WeaponType.RiotGun);
         bool showDot = visible && !showShotgunAmmo && (guardReticleActive || type == CrosshairType.Dot);
         bool showCross = visible && !guardReticleActive && !showShotgunAmmo && type == CrosshairType.Cross;
+#if UNITY_EDITOR
+        // 白盒常驻中心参考点，武器扩散线和霰弹弧仍由正式瞄准状态控制。
+        if (showWhiteboxDot && !showShotgunAmmo && !guardReticleActive)
+        {
+            float pixelsPerUnit = Mathf.Max(0.01f, centerDot.lossyScale.x);
+            centerDot.sizeDelta = Vector2.one * (4f / pixelsPerUnit);
+            whiteboxOutline.effectDistance = new Vector2(1f, -1f) / pixelsPerUnit;
+            showDot = true;
+            visible = true;
+        }
+#endif
         if (shotgunAmmoCrosshair != null)
         {
             shotgunAmmoCrosshair.enabled = showShotgunAmmo;

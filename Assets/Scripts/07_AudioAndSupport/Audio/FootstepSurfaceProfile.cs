@@ -13,7 +13,8 @@ public enum SurfaceType
     Wood,
     Water,
     Mud,
-    Default
+    Default,
+    Metal
 }
 
 /// <summary>
@@ -32,6 +33,8 @@ public class FootstepSurfaceProfile : ScriptableObject
         public AudioEventData walkEvent;
         [Tooltip("跑步音效事件")]
         public AudioEventData runEvent;
+        [Tooltip("冲刺专用事件，未配置时沿用跑步")]
+        public AudioEventData sprintEvent;
         [Tooltip("蹲行音效事件，空时使用该地表的走路声")]
         public AudioEventData crouchEvent;
     }
@@ -113,6 +116,11 @@ public class FootstepSurfaceProfile : ScriptableObject
 
     public AudioEventData GetRunEvent(SurfaceType surfaceType)
     {
+        return GetRunEvent(surfaceType, false);
+    }
+
+    public AudioEventData GetRunEvent(SurfaceType surfaceType, bool sprint)
+    {
         if (lookup == null)
         {
             Initialize();
@@ -120,6 +128,10 @@ public class FootstepSurfaceProfile : ScriptableObject
 
         if (lookup.TryGetValue(surfaceType, out SurfaceEntry /* 当前表面入口。 */ entry))
         {
+            if (sprint && entry.sprintEvent != null)
+            {
+                return entry.sprintEvent;
+            }
             return entry.runEvent;
         }
 

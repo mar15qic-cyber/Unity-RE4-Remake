@@ -13,21 +13,41 @@ public sealed class TitleVillagePan : MonoBehaviour
     private RawImage picture;
     private float elapsed;
 
-    public void Begin(RawImage surface)
+    public void Begin(RawImage surface, bool keepSceneLighting = false)
     {
-        shot = GetComponentInChildren<Camera>(true);
+        shot = GetComponent<Camera>();
+        if (shot == null)
+        {
+            shot = GetComponentInChildren<Camera>(true);
+        }
         picture = surface;
-        if (gameObject.scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene())
+        if (!keepSceneLighting && gameObject.scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene())
         {
             ApplyLighting();
         }
         // 场景直接输出到屏幕，避免延迟缓冲的透明通道再次参与界面混合。
-        picture.texture = Texture2D.whiteTexture;
-        picture.color = Color.clear;
-        shot.targetTexture = null;
-        shot.ResetAspect();
-        ApplyPose(0f);
-        shot.enabled = true;
+        if (picture != null)
+        {
+            picture.texture = Texture2D.whiteTexture;
+            picture.color = Color.clear;
+        }
+        if (shot != null)
+        {
+            shot.targetTexture = null;
+            shot.ResetAspect();
+            ApplyPose(0f);
+            shot.enabled = true;
+        }
+    }
+
+    /// <summary>在切换到加载界面时停止标题镜头更新与渲染。</summary>
+    public void StopPan()
+    {
+        if (shot != null)
+        {
+            shot.enabled = false;
+        }
+        enabled = false;
     }
 
     private void ApplyLighting()
@@ -64,7 +84,10 @@ public sealed class TitleVillagePan : MonoBehaviour
                 brightness = 1f - (elapsed - ShotSeconds) / FadeSeconds;
             }
         }
-        picture.color = new Color(0f, 0f, 0f, 1f - brightness);
+        if (picture != null)
+        {
+            picture.color = new Color(0f, 0f, 0f, 1f - brightness);
+        }
     }
 
     private void ApplyPose(float t)

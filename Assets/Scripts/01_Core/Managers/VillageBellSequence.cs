@@ -27,6 +27,10 @@ public sealed class VillageBellSequence : MonoBehaviour
     [SerializeField] private Bounds plazaTrigger = new Bounds(new Vector3(-5f, .25f, -.8f), new Vector3(28f, 2.4f, 10f));
     [SerializeField] private float cutAfterSeconds = 15.877f;
     [SerializeField] private float strikeInterval = 5.242f;
+    [Tooltip("切镜前游戏画面淡至全黑的秒数")]
+    [SerializeField, Min(0.05f)] private float gameplayFadeSeconds = 0.22f;
+    [Tooltip("过场首镜开始运动后从全黑淡入的秒数")]
+    [SerializeField, Min(0.05f)] private float cinematicFadeSeconds = 0.32f;
     [Header("过场与黑幕")]
     [SerializeField] private PlayableDirector director;
     [SerializeField] private Camera cinematicCamera;
@@ -46,6 +50,8 @@ public sealed class VillageBellSequence : MonoBehaviour
     private Action complete;
     private Coroutine playback;
     private VillageCinematicPlayback cinematicPlayback;
+    private VillageCinematicSkip skip;
+    private bool skippedToEnd;
     private bool started;
     private bool ended;
     private bool completed;
@@ -283,15 +289,9 @@ public sealed class VillageBellSequence : MonoBehaviour
         }
         // 当前钟声自然衰减，切镜不重新起音。
         EnterCinematic();
-        cinematicCamera.gameObject.SetActive(true);
+        yield return FadeGameplayToBlack();
         HideGameplayActors();
-        SetCurtainOpacity(0f);
-        if (gameplayCamera != null)
-        {
-            gameplayCamera.enabled = false;
-        }
-        cinematicCamera.enabled = true;
-        cinematicPlayback.Begin();
+        StartBellCamera();
         Debug.Log("村庄鸣钟：切入 Timeline。", this);
         double startClock = AudioSettings.dspTime;
         double startReal = Time.unscaledTimeAsDouble;
@@ -303,15 +303,77 @@ public sealed class VillageBellSequence : MonoBehaviour
             float time = (float)director.time;
             UpdateTitle(time);
             VillageLeonDialogue.ShowBellCaption(match, director.time);
+            if (skip != null)
+            {
+                skip.Tick(true);
+                if (skip.IsBlackoutFull)
+                {
+                    skippedToEnd = true;
+                    if (darkness != null)
+                    {
+                        darkness.enabled = true;
+                        darkness.color = Color.black;
+                    }
+                    break;
+                }
+            }
 #if DEVELOPMENT_BUILD
             CapturePreviewFrame(director.time);
 #endif
             yield return null;
         }
 
+        if (!skippedToEnd && skip != null)
+        {
+            skip.Reset();
+            skip = null;
+        }
         Debug.Log($"村庄鸣钟：过场到达黑幕，音频时间 {AudioSettings.dspTime - startClock:F2} 秒。", this);
         playback = null;
         Finish();
+        if (skippedToEnd && skip != null)
+        {
+            skip.BeginFadeOut();
+            StartCoroutine(FadeOutSkipBlackout());
+        }
+    }
+
+    private IEnumerator FadeGameplayToBlack()
+    {
+        // 输入许可已暂停游戏时间。保留当前相机和角色，直到全黑画面实际显示一帧。
+        float elapsed = 0f;
+        float duration = Mathf.Max(0.05f, gameplayFadeSeconds);
+        SetCurtainOpacity(0f);
+        while (elapsed < duration)
+        {
+            yield return null;
+            elapsed += Mathf.Min(Time.unscaledDeltaTime, 0.05f);
+            SetCurtainOpacity(Mathf.SmoothStep(0f, 1f, elapsed / duration));
+        }
+        yield return null;
+    }
+
+    private void StartBellCamera()
+    {
+        cinematicCamera.gameObject.SetActive(true);
+        cinematicPlayback.Begin();
+        // 预热时相机节点处于停用状态。音频时钟起跑前 Sample 不会主动求值零帧。
+        director.Evaluate();
+        if (gameplayCamera != null)
+        {
+            gameplayCamera.enabled = false;
+        }
+        cinematicCamera.enabled = true;
+    }
+
+    private IEnumerator FadeOutSkipBlackout()
+    {
+        while (skip != null && skip.IsBusy)
+        {
+            skip.Tick(false);
+            yield return null;
+        }
+        skip = null;
     }
 
     private void SetCurtainOpacity(float alpha)
@@ -347,6 +409,11 @@ public sealed class VillageBellSequence : MonoBehaviour
     {
         IsPresenting = true;
         ownsPresentation = true;
+        skippedToEnd = false;
+        if (match != null)
+        {
+            skip = new VillageCinematicSkip(match.player);
+        }
         SetBonfirePresentationTime(true);
         inputLease = match.Permission.Request(new ObjectIdentity(GetInstanceID(), 1), true, true, false, 0f);
         GameUIManager ui = GameUIManager.Instance;
@@ -354,8 +421,17 @@ public sealed class VillageBellSequence : MonoBehaviour
         {
             ui.ClearAllModals();
         }
+        NativeInteractionPromptView promptView = null;
+        if (match != null && match.player != null)
+        {
+            promptView = match.player.GetComponent<NativeInteractionPromptView>();
+        }
         foreach (var canvas in FindObjectsByType<Canvas>(FindObjectsSortMode.None))
         {
+            if (promptView != null && promptView.OwnsSkipCanvas(canvas))
+            {
+                continue;
+            }
             if (!canvas.transform.IsChildOf(transform) && canvas.enabled)
             {
                 hiddenCanvases.Add(canvas);
@@ -409,7 +485,9 @@ public sealed class VillageBellSequence : MonoBehaviour
         float fadeIn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(75.9f, 76.65f, time));
         float fadeOut = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(84.3f, 86.92f, time));
         title.color = new Color(1f, 1f, 1f, fadeIn * fadeOut);
-        darkness.color = new Color(0f, 0f, 0f, Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(81.5f, 82.9f, time)));
+        float opening = Mathf.SmoothStep(1f, 0f, time / Mathf.Max(0.05f, cinematicFadeSeconds));
+        float ending = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(81.5f, 82.9f, time));
+        SetCurtainOpacity(Mathf.Max(opening, ending));
     }
 
     private void Finish()
@@ -478,6 +556,12 @@ public sealed class VillageBellSequence : MonoBehaviour
 
     private void RestoreGameplay()
     {
+        if (skip != null)
+        {
+            skip.Reset();
+            skip = null;
+        }
+        skippedToEnd = false;
         VillageLeonDialogue.EndCinematicCaption(match);
         if (soundscape != null && !completed)
         {

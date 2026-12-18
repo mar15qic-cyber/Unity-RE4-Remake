@@ -1,0 +1,57 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: LeonWalkGrass
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 89a4705afb60a344fa326589d0a352d3, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 11710184009b9b845a712519185e37cc, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: ae6a53445d11dca4cb6478833a17ce92, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 12d16fc810d45ad4cba37f064d891ab3, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 7108b0e1450f1e445b928a6a97388582, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 2a72dc19e44ca344388f5646c5d048c7, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: f10a14334bd7d0245a8d366f00b32923, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.36
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers:
+  - {fileID: 11400000, guid: 8cc0038ddd2b2aa41bf79aca4376c19a, type: 2}

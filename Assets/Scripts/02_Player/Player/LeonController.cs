@@ -46,7 +46,7 @@ public enum LeonHitIntensity
 /// 里昂玩家总外壳与兼容查询入口。
 /// 汇总输入、移动、战斗、生命、装备与动作协调组件的运行状态，外部查询与伤害入口在此汇聚，不在外壳复制各子模块内部状态。
 /// </summary>
-public class LeonController : Singleton<LeonController>, IManualSingleton, IDamageable, IItemUseTarget, ILeonDriverHost
+public class LeonController : Singleton<LeonController>, IManualSingleton, IDamageable, IItemUseTarget, ILeonDriverHost, GameArchitecture.IPlayerProjectileImpactReceiver
 {
     protected override bool Persistent => false;
 
@@ -80,7 +80,7 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
     {
         get
         {
-            if (initialWeaponValue == WeaponType.Rifle || initialWeaponValue == WeaponType.Shotgun || initialWeaponValue == WeaponType.Knife)
+            if (initialWeaponValue == WeaponType.Rifle || initialWeaponValue == WeaponType.Shotgun || initialWeaponValue == WeaponType.SpringfieldM1903 || initialWeaponValue == WeaponType.Knife)
             {
                 return initialWeaponValue;
             }
@@ -538,7 +538,7 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
         newPipelineValid = true;
         animCoordinator.OnDeathAnimationCompleted += HandleDeathAnimationCompleted;
         WeaponType initialWeapon;
-        if (currentWeapon == WeaponType.Rifle || currentWeapon == WeaponType.Shotgun || currentWeapon == WeaponType.Knife)
+        if (currentWeapon == WeaponType.Rifle || currentWeapon == WeaponType.Shotgun || currentWeapon == WeaponType.SpringfieldM1903 || currentWeapon == WeaponType.Knife)
         {
             initialWeapon = currentWeapon;
         }
@@ -557,7 +557,7 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
         animDriver.InitializeAnimatorContract(initialWeapon);
         animDriver.SetCrouching(inputState.isCrouching);
         // 正式视觉初始化握手
-        if (currentWeapon == WeaponType.Pistol || currentWeapon == WeaponType.Rifle || currentWeapon == WeaponType.Shotgun || currentWeapon == WeaponType.Knife)
+        if (currentWeapon == WeaponType.Pistol || currentWeapon == WeaponType.Rifle || currentWeapon == WeaponType.Shotgun || currentWeapon == WeaponType.SpringfieldM1903 || currentWeapon == WeaponType.Knife)
         {
             weaponVisualController.Initialize(currentWeapon);
         }
@@ -588,6 +588,11 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
 
     void Update()
     {
+        if (awaitingControl && (currentState != LeonState.Staggered || CanInterruptHitRecovery))
+        {
+            awaitingControl = false;
+            nextStandingMeleeDamageAt = Time.time + hitReactionGrace;
+        }
         UpdateFreeLookState();
         if (currentState == LeonState.Dead)
         {
@@ -815,7 +820,8 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
             return false;
         }
 
-        if (crouching && currentWeapon != WeaponType.Pistol && currentWeapon != WeaponType.Rifle && currentWeapon != WeaponType.Shotgun)
+        if (crouching && currentWeapon is not (WeaponType.Pistol or WeaponType.Rifle or WeaponType.Shotgun
+            or WeaponType.SpringfieldM1903 or WeaponType.RiotGun or WeaponType.Stingray))
         {
             return false;
         }
@@ -1021,7 +1027,30 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
         }
     }
 
+    [Tooltip("普通受击可重新操作后的反应时间")]
+    [Range(.1f, .8f)] public float hitReactionGrace = .45f;
+    private bool awaitingControl;
     private float nextStandingMeleeDamageAt;
+    internal bool RearStrikeReady(VillagerController actor)
+    {
+        return qteCoordinator != null && qteCoordinator.RearStrikeReady(actor);
+    }
+
+    internal bool ExecutionWarning => qteCoordinator != null && qteCoordinator.TryGetChainsawWarning(out _, out _);
+    internal bool RecentlyRecovered => nextStandingMeleeDamageAt > 0f && Time.time < nextStandingMeleeDamageAt + .18f;
+    internal bool ReserveRecovery => awaitingControl || Time.time < nextStandingMeleeDamageAt ||
+        (combat != null && combat.knifeModule != null && combat.knifeModule.ProtectPerfectRecovery);
+    internal float RearStruggleDuration
+    {
+        get
+        {
+            if (qteCoordinator != null && qteCoordinator.config != null)
+            {
+                return qteCoordinator.config.inputDuration;
+            }
+            return 3f;
+        }
+    }
 
     internal void TakeMeleeContactDamage(float damage, Vector3 source, Vector3 point, Vector3 normal)
     {
@@ -1030,7 +1059,7 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
 
     internal void TakeMeleeContactDamage(float damage, Vector3 source, Vector3 point, Vector3 normal, LeonHitIntensity hitIntensity)
     {
-        if (Time.time < nextStandingMeleeDamageAt || Health == null)
+        if (ReserveRecovery || Health == null)
         {
             return;
         }
@@ -1039,7 +1068,8 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
         ApplyDamage(damage, point, ResolveHitDirection(source), normal, true, hitIntensity);
         if (Health.CurrentHealth < healthBefore)
         {
-            nextStandingMeleeDamageAt = Time.time + .65f;
+            awaitingControl = currentState == LeonState.Staggered && !CanInterruptHitRecovery;
+            nextStandingMeleeDamageAt = Time.time + hitReactionGrace;
         }
     }
 
@@ -1094,6 +1124,13 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
             return;
         }
 
+        if (useStandingReaction && damage < Health.CurrentHealth && ExecutionWarning)
+        {
+            Health.TakeDamage(damage);
+            PlayDamageFeedback(hitPoint, damage, hitNormal);
+            return;
+        }
+
         // 伤害结算期间阻止生命事件直接修改动画层
         damageResolutionInProgress = true;
         float previousHealth = Health.CurrentHealth;
@@ -1117,6 +1154,7 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
             if (!global::System.Object.ReferenceEquals(receiverValue29, null))
             {
                 receiverValue29.ClearPendingInjuredTransition();
+                receiverValue29.PrepareOrdinaryDeath(hitDirection, hitIntensity, IsCrouching);
             }
 
             BeginDeathSequence();
@@ -1280,7 +1318,7 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
         global::EnemyHitEffectManager receiverValue36 = EnemyHitEffectManager.Instance;
         if (playBlood && previousHealth > Health.CurrentHealth && receiverValue36 != null)
         {
-            ChapterOneEffects.TryPlay(ChapterOneEffect.StabBlood, hitPoint, hitNormal);
+            ChapterOneEffects.TryPlay(ChapterOneEffect.PlayerHitBlood, hitPoint, hitNormal);
         }
 
         if (!Health.IsDead)
@@ -1426,7 +1464,7 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
         }
 
         global::DamageSystem receiverValue43 = DamageSystem.Instance;
-        if (spawnGenericImpact && receiverValue43 != null)
+        if (spawnGenericImpact && healthLost > 0f && receiverValue43 != null)
         {
             if (hitNormal.sqrMagnitude < .001f)
             {
@@ -1690,6 +1728,12 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
             {
                 shotgun.CancelChapterOnePumpCase();
             }
+
+            WeaponBase springfield = handler.GetWeapon(WeaponType.SpringfieldM1903);
+            if (springfield != null)
+            {
+                springfield.CancelSpringfieldFireCycle();
+            }
         }
     }
 
@@ -1781,6 +1825,25 @@ public class LeonController : Singleton<LeonController>, IManualSingleton, IDama
     public bool NewPipelineValid => newPipelineValid;
 
     /// <summary>实现基类的 OnDestroy 重写入口；框架调用后按本方法分支执行，并通过下游成员完成协作。</summary>
+    public bool TryDeflectIncomingProjectile(
+        GameArchitecture.IParryableProjectile projectile,
+        Vector3 incomingOrigin,
+        Vector3 hitPoint,
+        Vector3 velocity)
+    {
+        if (combat != null && combat.knifeModule != null)
+        {
+            return combat.knifeModule.TryParryIncomingProjectile(projectile, incomingOrigin, hitPoint, velocity);
+        }
+
+        return false;
+    }
+
+    public void ReceiveProjectileHit(float damage, Vector3 hitPoint, Vector3 hitNormal, Vector3 incomingOrigin)
+    {
+        TakeMeleeContactDamage(damage, incomingOrigin, hitPoint, hitNormal);
+    }
+
     protected override void OnDestroy()
     {
         if (deathCompletionFallbackRoutine != null)

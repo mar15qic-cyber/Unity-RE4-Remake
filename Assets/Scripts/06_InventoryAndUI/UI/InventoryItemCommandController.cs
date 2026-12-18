@@ -146,7 +146,86 @@ internal sealed class InventoryItemCommandController
                     InventorySceneLoader.Instance.EquipAndClose(item.item.weaponType);
                 }
             });
-            AddItemCommand("零件", 1, null);
+            bool laser = InventoryRulesModel.SupportsPistolLaser(item.item);
+            string partName = "瞄准镜";
+            if (laser)
+            {
+                partName = "激光瞄准器";
+            }
+            if ((laser || InventoryRulesModel.SupportsOpticScope(item.item)) && InventoryManager.Instance != null)
+            {
+                if (item.HasAttachedScope)
+                {
+                    AddItemCommand("拆下" + partName, 1, () =>
+                    {
+                        if (hideContextMenu != null)
+                        {
+                            hideContextMenu.Invoke();
+                        }
+
+                        if (InventoryManager.Instance != null)
+                        {
+                            if (!InventoryManager.Instance.TryDetachScope(item, out string failureMessage)
+                                && !string.IsNullOrEmpty(failureMessage))
+                            {
+                                Debug.LogWarning("[背包] " + failureMessage);
+                            }
+                        }
+                    });
+                }
+                else
+                {
+                    GridItem availableScope = InventoryManager.Instance.FindScopeInInventory(laser);
+                    if (availableScope != null)
+                    {
+                        AddItemCommand("装上" + partName, 1, () =>
+                        {
+                            if (hideContextMenu != null)
+                            {
+                                hideContextMenu.Invoke();
+                            }
+
+                            if (InventoryManager.Instance != null)
+                            {
+                                InventoryManager.Instance.TryAttachScope(availableScope, item);
+                            }
+                        });
+                    }
+                    else
+                    {
+                        AddItemCommand("零件", 1, null);
+                    }
+                }
+            }
+            else
+            {
+                AddItemCommand("零件", 1, null);
+            }
+        }
+        else if ((InventoryRulesModel.IsOpticScopeItem(item.item) || InventoryRulesModel.IsPistolLaser(item.item)) && InventoryManager.Instance != null)
+        {
+            System.Collections.Generic.List<GridItem> compatibleWeapons = InventoryManager.Instance.GetScopeCompatibleWeapons(true, InventoryRulesModel.IsPistolLaser(item.item));
+            for (int w = 0; w < compatibleWeapons.Count; w++)
+            {
+                GridItem targetWeapon = compatibleWeapons[w];
+                if (targetWeapon == null || targetWeapon.item == null)
+                {
+                    continue;
+                }
+
+                AddItemCommand("装至 " + targetWeapon.item.displayName, 1, () =>
+                {
+                    if (hideContextMenu != null)
+                    {
+                        hideContextMenu.Invoke();
+                    }
+
+                    if (InventoryManager.Instance != null)
+                    {
+                        InventoryManager.Instance.TryAttachScope(item, targetWeapon);
+                    }
+                });
+            }
         }
         else if (item.item.itemType != ItemType.Weapon
             && InventoryManager.Instance != null

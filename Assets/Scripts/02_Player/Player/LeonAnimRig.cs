@@ -190,6 +190,9 @@ public partial class LeonAnimRig : MonoBehaviour
     private int qteWeaponTypeRestoreFrames;
     private string lastPhaseChangeReason = "init";
     private float rawSourceRight, rawSourceLeft, rawTargetRight, rawTargetLeft;
+    [Tooltip("开启后在控制台输出武器与IK阶段切换的调试日志")]
+    [SerializeField]
+    private bool enableDebugLog;
     private WeaponType lastDebugWeapon = (WeaponType)(-1);
     private WeaponIKPhase lastDebugPhase = (WeaponIKPhase)(-1);
     void Start()
@@ -285,7 +288,10 @@ public partial class LeonAnimRig : MonoBehaviour
     void OnDisable()
     {
         UnbindDriverEvents();
+        RestoreSpringfieldSupport();
+        ResetSpringfieldMechanism();
         RestoreNativeCqbrReloadMechanism();
+        RestoreStingrayReload();
         ResetActionBlendState();
         targetArmWeight = 0f;
         currentArmWeight = 0f;
@@ -321,6 +327,12 @@ public partial class LeonAnimRig : MonoBehaviour
 
         var rHand = AnimatorBoneBindings.Resolve(anim, HumanBodyBones.RightHand);
         var lHand = AnimatorBoneBindings.Resolve(anim, HumanBodyBones.LeftHand);
+        BindSpringfieldSupport(lHand);
+        if (rHand != null)
+        {
+            rightGripPalm = rHand.Find("arm right finger middle a");
+            rightIndexContact = rHand.Find("arm right finger index a/arm right finger index b/arm right finger index c");
+        }
         // lFore（左侧前部）：保存 Animator.GetBoneTransform(HumanBodyBones) 的返回结果，供当前步骤使用。
         var lFore = AnimatorBoneBindings.Resolve(anim, HumanBodyBones.LeftLowerArm);
         if (pistolRightIK != null && rHand != null)
@@ -855,11 +867,17 @@ public partial class LeonAnimRig : MonoBehaviour
         }
 
         // 手枪视觉揭示事件丢失时保留原有兜底；长枪兜底由装备状态进度统一处理。
-        if (ikPhase == WeaponIKPhase.Equip && anim != null && !IsLongGunWeapon(currentWeapon) && !equipIKRevealReceived
+        if (ikPhase == WeaponIKPhase.Equip && anim != null && currentWeapon == WeaponType.Pistol && !equipIKRevealReceived
             && (driver == null || !driver.NativePistolEquipActive))
         {
             AnimatorStateInfo equipState = anim.GetCurrentAnimatorStateInfo(AnimatorLayerID.WeaponAction);
-            if (equipState.normalizedTime >= equipIKRevealFallbackNormalizedTime)
+            // 切层期间当前状态可能仍为收起或空闲，不能用上一段的进度触发揭示。
+            if (anim.IsInTransition(AnimatorLayerID.WeaponAction))
+            {
+                equipState = anim.GetNextAnimatorStateInfo(AnimatorLayerID.WeaponAction);
+            }
+            if (equipState.shortNameHash == Animator.StringToHash("Equip")
+                && equipState.normalizedTime >= equipIKRevealFallbackNormalizedTime)
             {
                 if (!equipIKRevealFallbackWarned)
                 {
@@ -976,7 +994,8 @@ public partial class LeonAnimRig : MonoBehaviour
 
     private static bool CanRestoreAnimatorWeaponType(WeaponType weapon)
     {
-        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun || weapon == WeaponType.SpringfieldM1903
+            || weapon == WeaponType.RiotGun || weapon == WeaponType.Stingray;
     }
 
     private void ReadIKCurves()
@@ -997,7 +1016,7 @@ public partial class LeonAnimRig : MonoBehaviour
     private float pickupWeaponIkScale = 1f;
     private void ApplyPhaseWeights()
     {
-        if (knifeActionSuppression)
+        if (knifeActionSuppression || ProjectileBase.IsThrowable(currentWeapon))
         {
             SetAllIKWeights(0f);
             return;
@@ -1005,7 +1024,7 @@ public partial class LeonAnimRig : MonoBehaviour
 
         float bw = currentArmWeight;
         // DEBUG: 打印当前武器和目标信息（含父级路径以区分手枪/步枪）
-        if (currentWeapon != lastDebugWeapon || ikPhase != lastDebugPhase)
+        if (enableDebugLog && (currentWeapon != lastDebugWeapon || ikPhase != lastDebugPhase))
         {
             Debug.Log($"[LeonAnimRig] Weapon={currentWeapon} Phase={ikPhase} bw={bw:F2}\n" + $"  PistolR target={GetTargetPath(pistolRightTarget)}\n" + $"  PistolL target={GetTargetPath(pistolLeftTarget)}\n" + $"  RifleR  target={GetTargetPath(rifleRightTarget)}\n" + $"  RifleL  target={GetTargetPath(rifleLeftTarget)}\n" + $"  ShotgunR target={GetTargetPath(shotgunRightTarget)}\n" + $"  ShotgunL target={GetTargetPath(shotgunLeftTarget)}");
             lastDebugWeapon = currentWeapon;
@@ -1360,7 +1379,10 @@ public partial class LeonAnimRig : MonoBehaviour
 
     private static bool IsLongGunWeapon(WeaponType weapon)
     {
-        return weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        return weapon == WeaponType.Rifle
+            || weapon == WeaponType.Shotgun
+            || weapon == WeaponType.SpringfieldM1903
+            || weapon == WeaponType.RiotGun || weapon == WeaponType.Stingray;
     }
 
     private void EvaluateStableBlend(float targetWeight, float leftHandTargetWeight, ref float rightWeight, ref float leftWeight)

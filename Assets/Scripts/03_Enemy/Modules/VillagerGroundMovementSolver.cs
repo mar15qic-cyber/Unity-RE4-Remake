@@ -173,20 +173,7 @@ internal sealed class VillagerGroundMovementSolver
 
     internal bool ShouldDeferCurrentIngressDoorBlocker(Collider collider)
     {
-        DoorController ingressDoor = host.CurrentDoorway;
-        if (ingressDoor == null || ingressDoor.IsOpen || collider == null)
-        {
-            return false;
-        }
-
-        DoorController colliderDoor = collider.GetComponentInParent<DoorController>();
-        if (colliderDoor != ingressDoor)
-        {
-            return false;
-        }
-
-        float openingDistance = Mathf.Max(0.2f, host.doorOpenProbeDistance * 0.75f);
-        return HorizontalDistance(host.transform.position, ingressDoor.PassageCenter) > openingDistance;
+        return host.DoorwayTraversal.ShouldDeferDoorBlocker(collider);
     }
 
     internal bool IsInvalidInitialMovementHit(RaycastHit hit, float radius, float castDistance, Vector3? castOrigin = null)

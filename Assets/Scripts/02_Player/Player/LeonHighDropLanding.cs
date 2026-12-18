@@ -87,6 +87,11 @@ internal static class LeonDropContact
         float source = previousTime;
         float next = Mathf.Clamp(clipTime, source, RollPlantEnd);
         Vector3 localDelta = landingRollTrack.Sample(next).position - landingRollTrack.Sample(source).position;
+        float shoulderContact = (RollContactTime + RollPlantEnd) * 0.5f;
+        if (source < shoulderContact && next >= shoulderContact && AudioManager.HasInstance)
+        {
+            AudioManager.Instance.PlayBodyGround(body.transform, true, Physics.DefaultRaycastLayers);
+        }
         previousTime = next;
         Vector3 shift = Vector3.ProjectOnPlane(body.rotation * localDelta, Vector3.up);
         float allowedDistance = shift.magnitude;

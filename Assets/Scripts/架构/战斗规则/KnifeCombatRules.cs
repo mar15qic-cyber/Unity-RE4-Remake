@@ -232,6 +232,7 @@ namespace GameArchitecture
             public double time;
             /// <summary>此阶段是否允许招架；无动作或攻击动作不允许。</summary>
             public bool allowed;
+            public bool held;
         }
 
         /// <summary>最近最多 64 次按下记录，按时间倒查接触发生前的最近输入。</summary>
@@ -240,6 +241,7 @@ namespace GameArchitecture
         private readonly List<GuardPhase> guardPhases = new List<GuardPhase>();
         /// <summary>最近一次接触招架的失败原因，由 ResolutionParry 写入供诊断读取。</summary>
         public KnifeParryFailure LastParryFailure { get; private set; }
+        public bool LastParryUsedHeldGuard { get; private set; }
         /// <summary>最近结算所使用尝试的快照，成功时包含已消费状态。</summary>
         public KnifeParryAttemptSnapshot LastResolvedAttempt { get; private set; }
 
@@ -280,6 +282,13 @@ namespace GameArchitecture
         /// <summary>当前动作是否属于横斩或突刺，复用统一动作分类函数。</summary>
         public bool IsAttack => IsAttackValue(CurrentAction);
         /// <summary>完美招架允许的按下到接触时间差，由配置宿主覆盖默认值。</summary>
+        // 次击仅复用首次判定，绝不能刷新这次输入的起点。
+        public static bool CanShareParry(double elapsed, float separation, bool inGuard, bool eligible)
+        {
+            return eligible && inGuard && elapsed >= 0d && elapsed <= .1200001d &&
+                separation >= 0f && separation <= 35f;
+        }
+
         public double PerfectWindow { get; set; } = .11;
         /// <summary>单次防守按下的招架资格时长，由配置宿主覆盖默认值。</summary>
         public double TapWindow { get; set; } = .2;
@@ -366,6 +375,7 @@ namespace GameArchitecture
 
             simulationTime = time;
             GuardHeld = held;
+            RecordGuardPhase();
             ClearCache();
             if (held)
             {
@@ -400,7 +410,7 @@ long sequence = pressedSequence;
             }
         }
 
-        /// <summary>宿主转发一次攻击按下；冲突阶段最多缓存一次意图，空闲时按防守状态选择突刺或横斩。</summary>
+        /// <summary>恢复持续普通防守，不创建精准输入。</summary>
         public void ResumeHeldGuard(double time)
         {
             if (GuardHeld)
@@ -409,6 +419,7 @@ long sequence = pressedSequence;
             }
             simulationTime = time;
             GuardHeld = true;
+            RecordGuardPhase();
             ClearCache();
             pendingGuard = !IsReaction(CurrentAction);
             TryGuardCancel();
@@ -482,10 +493,45 @@ long sequence = pressedSequence;
 
         public bool HasGuardEligibility(double time)
         {
-            return EvaluateAttempt(time, out _) == KnifeParryFailure.None;
+            return EvaluateGuard(time, out _, out _) == KnifeParryFailure.None;
         }
 
-        /// <summary>资格查询与实际接触结算共用；倒查输入和防守阶段历史，防止更晚输入覆盖帧中途接触。</summary>
+        private KnifeParryFailure EvaluateGuard(double time, out ParryAttempt attempt, out bool heldOnly)
+        {
+            KnifeParryFailure failure = EvaluateAttempt(time, out attempt);
+            heldOnly = false;
+            // 松开或重按可能发生在接触之后，必须还原当时的持防和动作阶段。
+            for (int index = guardPhases.Count - 1; index >= 0; index--)
+            {
+                GuardPhase phase = guardPhases[index];
+                if (phase.time > time)
+                {
+                    continue;
+                }
+
+                if (failure != KnifeParryFailure.None && !phase.held)
+                {
+                    return failure;
+                }
+
+                if (!phase.allowed)
+                {
+                    return KnifeParryFailure.PhaseBlocked;
+                }
+
+                heldOnly = failure != KnifeParryFailure.None;
+                return KnifeParryFailure.None;
+            }
+
+            if (failure != KnifeParryFailure.None)
+            {
+                return failure;
+            }
+
+            return KnifeParryFailure.PhaseBlocked;
+        }
+
+        /// <summary>只评估一次性按下，持防不会刷新这次输入。</summary>
         /// <param name="time">接触发生的规则时间。</param>
         /// <param name="attempt">接触前最近按下的记录，找不到时为 null；本方法不消费它。</param>
         /// <returns>资格失败原因，通过时为 None。</returns>
@@ -493,9 +539,7 @@ long sequence = pressedSequence;
         {
             attempt = null;
             // 接触可能位于当前帧中途，不能让同帧更晚的新输入覆盖当时有效的尝试。
-            // index 从最新按下倒序查找接触之前发生的输入。
-            // 中文含义：index 为“当前元素索引”。
-for (int index = attempts.Count - 1; index >= 0; index--)
+            for (int index = attempts.Count - 1; index >= 0; index--)
             {
                 if (attempts[index].pressedAt <= time)
                 {
@@ -524,22 +568,7 @@ for (int index = attempts.Count - 1; index >= 0; index--)
                 return KnifeParryFailure.Expired;
             }
 
-            // index 从最新阶段倒序恢复接触发生时的防守资格。
-            // 中文含义：index 为“当前元素索引”。
-for (int index = guardPhases.Count - 1; index >= 0; index--)
-            {
-                if (guardPhases[index].time <= time + 1e-9)
-                {
-                    if (!guardPhases[index].allowed)
-                    {
-                        return KnifeParryFailure.PhaseBlocked;
-                    }
-
-                    return KnifeParryFailure.None;
-                }
-            }
-
-            return KnifeParryFailure.PhaseBlocked;
+            return KnifeParryFailure.None;
         }
 
         /// <summary>宿主提交一次实际接触时调用；资格、可招架性和正面条件通过后消费输入并区分普通与完美。</summary>
@@ -550,7 +579,8 @@ for (int index = guardPhases.Count - 1; index >= 0; index--)
         public KnifeParryOutcome ResolutionParry(double time, bool front, bool canParry)
         {
             // attempt 接收本次接触对应的历史按下，只有全部条件通过后才消费。
-            LastParryFailure = EvaluateAttempt(time, out ParryAttempt /* 尝试。 */ attempt);
+            LastParryFailure = EvaluateGuard(time, out ParryAttempt attempt, out bool heldOnly);
+            LastParryUsedHeldGuard = false;
             LastResolvedAttempt = default;
             if (attempt != null)
             {
@@ -569,6 +599,12 @@ for (int index = guardPhases.Count - 1; index >= 0; index--)
             if (LastParryFailure != KnifeParryFailure.None)
             {
                 return KnifeParryOutcome.Failure;
+            }
+
+            if (heldOnly)
+            {
+                LastParryUsedHeldGuard = true;
+                return KnifeParryOutcome.Normal;
             }
 
             attempt.consumed = true;
@@ -826,19 +862,27 @@ bool connectKnife = HasCache && cacheThrust == GuardHeld;
             CurrentAction = action;
             ActionTime = offset;
             ActionInstance = ++lowerOneInstance;
-            guardPhases.Add(new GuardPhase { time = simulationTime, allowed = action != KnifeAction.None && !IsAttackValue(action) });
+            RecordGuardPhase();
+            Action<KnifeAction, long, double> switchHandler = ActionHasSwitch;
+            if (switchHandler != null)
+            {
+                switchHandler(action, ActionInstance, offset);
+            }
+        }
+
+        private void RecordGuardPhase()
+        {
+            guardPhases.Add(new GuardPhase
+            {
+                time = simulationTime,
+                allowed = CurrentAction != KnifeAction.None && !IsAttackValue(CurrentAction),
+                held = GuardHeld
+            });
             if (guardPhases.Count > 128)
             {
                 guardPhases.RemoveAt(0);
             }
 
-            // 保存事件委托，订阅列表只读取一次；状态已经提交后才同步通知宿主。
-            // 中文含义：switchHandler 为“切换处理器”。
-Action<KnifeAction, long, double> switchHandler = ActionHasSwitch;
-            if (switchHandler != null)
-            {
-                switchHandler(action, ActionInstance, offset);
-            }
         }
 
         /// <summary>宿主取消、受击、死亡或退出小刀流程时调用；清空输入和阶段历史，再通过 Switch 广播停止。</summary>
@@ -850,6 +894,7 @@ Action<KnifeAction, long, double> switchHandler = ActionHasSwitch;
             attempts.Clear();
             guardPhases.Clear();
             LastParryFailure = KnifeParryFailure.NoInput;
+            LastParryUsedHeldGuard = false;
             LastResolvedAttempt = default;
             Switch(KnifeAction.None);
         }

@@ -502,4 +502,173 @@ namespace EnemyBehaviorTasks
             }
         }
     }
+
+    /// <summary>Phase 4B 远程薄壳：判断当前敌人是否挂载了有效的远程战斗宿主。</summary>
+    [TaskCategory("敌人智能/条件")]
+    [TaskDescription("判断当前敌人是否具备远程战斗宿主能力。")]
+    public class HasRangedCombatHost : EnemyConditionalTaskBase
+    {
+        public override TaskStatus OnUpdate()
+        {
+            if (ComponentsReady && ResolveRangedHost() != null)
+            {
+                return TaskStatus.Success;
+            }
+            else
+            {
+                return TaskStatus.Failure;
+            }
+        }
+
+        private GameArchitecture.IEnemyRangedCombatHost ResolveRangedHost()
+        {
+            if (Controller != null && Controller.PhaseFourRangedHost != null)
+            {
+                return Controller.PhaseFourRangedHost;
+            }
+
+            if (TaskGameObject != null)
+            {
+                return TaskGameObject.GetComponent<GameArchitecture.IEnemyRangedCombatHost>();
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Phase 4B 远程薄壳：判断当前敌人对玩家是否具备无遮挡视线。</summary>
+    [TaskCategory("敌人智能/条件")]
+    [TaskDescription("判断远程敌人到玩家是否存在无遮挡视线。")]
+    public class HasRangedLineOfSight : EnemyConditionalTaskBase
+    {
+        public override TaskStatus OnUpdate()
+        {
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = ResolveRangedHost();
+            if (ComponentsReady && rangedHost != null && rangedHost.HasLineOfSightToPlayer())
+            {
+                return TaskStatus.Success;
+            }
+            else
+            {
+                return TaskStatus.Failure;
+            }
+        }
+
+        private GameArchitecture.IEnemyRangedCombatHost ResolveRangedHost()
+        {
+            if (Controller != null && Controller.PhaseFourRangedHost != null)
+            {
+                return Controller.PhaseFourRangedHost;
+            }
+
+            if (TaskGameObject != null)
+            {
+                return TaskGameObject.GetComponent<GameArchitecture.IEnemyRangedCombatHost>();
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Phase 4B 远程薄壳：判断玩家是否处于当前远程武器的有效射程带。</summary>
+    [TaskCategory("敌人智能/条件")]
+    [TaskDescription("判断目标是否处于远程武器有效射程带内。")]
+    public class IsInRangedAttackBand : EnemyConditionalTaskBase
+    {
+        public override TaskStatus OnUpdate()
+        {
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = ResolveRangedHost();
+            if (ComponentsReady && rangedHost != null && rangedHost.IsInRangedAttackBand())
+            {
+                return TaskStatus.Success;
+            }
+            else
+            {
+                return TaskStatus.Failure;
+            }
+        }
+
+        private GameArchitecture.IEnemyRangedCombatHost ResolveRangedHost()
+        {
+            if (Controller != null && Controller.PhaseFourRangedHost != null)
+            {
+                return Controller.PhaseFourRangedHost;
+            }
+
+            if (TaskGameObject != null)
+            {
+                return TaskGameObject.GetComponent<GameArchitecture.IEnemyRangedCombatHost>();
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Phase 4B 远程薄壳：判断远程武器是否已完成装填或补拔可直接发射。</summary>
+    [TaskCategory("敌人智能/条件")]
+    [TaskDescription("判断远程武器弹药/手持武器是否处于已上膛可发射状态。")]
+    public class IsRangedAmmoLoaded : EnemyConditionalTaskBase
+    {
+        public override TaskStatus OnUpdate()
+        {
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = ResolveRangedHost();
+            if (ComponentsReady && rangedHost != null && rangedHost.IsRangedAmmoLoaded())
+            {
+                return TaskStatus.Success;
+            }
+            else
+            {
+                return TaskStatus.Failure;
+            }
+        }
+
+        private GameArchitecture.IEnemyRangedCombatHost ResolveRangedHost()
+        {
+            if (Controller != null && Controller.PhaseFourRangedHost != null)
+            {
+                return Controller.PhaseFourRangedHost;
+            }
+
+            if (TaskGameObject != null)
+            {
+                return TaskGameObject.GetComponent<GameArchitecture.IEnemyRangedCombatHost>();
+            }
+
+            return null;
+        }
+    }
+
+    /// <summary>Phase 4B 远程薄壳：判断玩家是否过近需要远程敌人拉开距离。</summary>
+    [TaskCategory("敌人智能/条件")]
+    [TaskDescription("判断远程敌人是否因玩家过近需要后撤拉开射击距离。")]
+    public class ShouldRetreatFromPlayer : EnemyConditionalTaskBase
+    {
+        public override TaskStatus OnUpdate()
+        {
+            GameArchitecture.IEnemyRangedCombatHost rangedHost = ResolveRangedHost();
+            if (ComponentsReady && rangedHost != null && rangedHost.ShouldRetreatFromPlayer())
+            {
+                return TaskStatus.Success;
+            }
+            else
+            {
+                return TaskStatus.Failure;
+            }
+        }
+
+        private GameArchitecture.IEnemyRangedCombatHost ResolveRangedHost()
+        {
+            if (Controller != null && Controller.PhaseFourRangedHost != null)
+            {
+                return Controller.PhaseFourRangedHost;
+            }
+
+            if (TaskGameObject != null)
+            {
+                return TaskGameObject.GetComponent<GameArchitecture.IEnemyRangedCombatHost>();
+            }
+
+            return null;
+        }
+    }
 }

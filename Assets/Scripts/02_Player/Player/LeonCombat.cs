@@ -734,6 +734,11 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
             return true;
         }
 
+        if (ProjectileBase.IsThrowable(controller.currentWeapon))
+        {
+            return weaponHandler != null && weaponHandler.TryThrowEquipped();
+        }
+
         if (controller.currentState == LeonState.Reloading)
         {
             if (driver != null && (driver.UsesNativeReloadLayerFade || driver.TryReadNativeCqbrReload(out _)
@@ -741,7 +746,7 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
             {
                 reloadFireRequested = true;
                 reloadFireHeld = true;
-                if (controller.currentWeapon == WeaponType.Shotgun)
+                if (controller.currentWeapon is WeaponType.Shotgun or WeaponType.RiotGun or WeaponType.SpringfieldM1903)
                 {
                     coordinator.RequestNativeW870ReloadStop();
                 }
@@ -917,6 +922,11 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
         float lockDuration = Mathf.Max(0f, fireInterval);
         if (weapon != null && weapon.data != null)
         {
+            if (weapon.data.weaponType is WeaponType.RiotGun or WeaponType.Stingray)
+            {
+                // 半自动枪由自身射击间隔控制，允许下一次扣扳机打断上一发的回稳尾段。
+                return weapon.GetFireInterval();
+            }
             lockDuration = Mathf.Max(lockDuration, weapon.GetFireInterval());
             bool nativePistol = weapon.data.weaponType == WeaponType.Pistol && driver != null && driver.UsesNativePistolAim;
             if (weapon.data.fireMode != FireMode.Auto && !nativePistol)
@@ -999,6 +1009,21 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
     }
 
     // ==================== 换弹 ====================
+    internal bool TryCancelReloadForSwitch()
+    {
+        if (!IsReloading || currentReloadTxId < 0 || coordinator == null
+            || coordinator.CurrentWeaponTransactionId != currentReloadTxId
+            || !coordinator.TryInterruptReloadForSwitch())
+        {
+            return false;
+        }
+        if (controller.currentState == LeonState.Reloading && currentReloadTxId < 0)
+        {
+            RestoreStateAfterWeaponAction();
+        }
+        return !IsReloading;
+    }
+
     public void HandleReload()
     {
         TryHandleReload();
@@ -1077,14 +1102,14 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
     private void UpdateReloadFireRequest()
     {
         if (!reloadFireRequested || !isAiming || driver == null
-            || controller.currentWeapon is not (WeaponType.Pistol or WeaponType.Rifle or WeaponType.Shotgun))
+            || controller.currentWeapon is not (WeaponType.Pistol or WeaponType.Rifle or WeaponType.Shotgun or WeaponType.SpringfieldM1903 or WeaponType.RiotGun or WeaponType.Stingray))
         {
             return;
         }
 
         if (IsReloading)
         {
-            if (controller.currentWeapon == WeaponType.Shotgun)
+            if (controller.currentWeapon is WeaponType.Shotgun or WeaponType.RiotGun or WeaponType.SpringfieldM1903)
             {
                 return;
             }
@@ -1193,7 +1218,9 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
             w870ReloadQueued = false;
             return;
         }
-        if (IsReloading || controller.currentState == LeonState.Shooting || driver.NativeW870FireCycleActive)
+        bool waitForCycle = driver.NativeW870FireCycleActive
+            && (w870ReloadQueued || controller.currentWeapon is not (WeaponType.RiotGun or WeaponType.Stingray));
+        if (IsReloading || controller.currentState == LeonState.Shooting || waitForCycle)
         {
             return;
         }
@@ -1276,9 +1303,10 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
             return;
         }
 
-        if (tx.sourceWeaponType == WeaponType.Shotgun && driver != null && driver.NativeW870ReloadActive)
+        if ((tx.sourceWeaponType is WeaponType.Shotgun or WeaponType.RiotGun or WeaponType.SpringfieldM1903)
+            && driver != null && driver.NativeW870ReloadActive)
         {
-            weaponHandler.CancelReload(WeaponType.Shotgun);
+            weaponHandler.CancelReload(tx.sourceWeaponType);
         }
         else
         {
@@ -2694,6 +2722,7 @@ public class LeonCombat : MonoBehaviour, ICrosshairStateProvider
 
     private static bool IsGunWeapon(WeaponType weapon)
     {
-        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun;
+        return weapon == WeaponType.Pistol || weapon == WeaponType.Rifle || weapon == WeaponType.Shotgun
+            || weapon == WeaponType.SpringfieldM1903 || weapon == WeaponType.RiotGun || weapon == WeaponType.Stingray;
     }
 }

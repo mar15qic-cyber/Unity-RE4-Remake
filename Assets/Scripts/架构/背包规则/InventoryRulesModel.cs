@@ -929,15 +929,259 @@ System.Action presentationHandler = PresentationRequest;
         return item.healAmount > 0f || item.maxHealthBonus > 0f;
     }
 
-    /// <summary>拖放宿主只读查询两件实例是否对应现有双材料配方，复用 FindCraftResult。</summary>
+    /// <summary>标准步枪光学瞄准镜物品标识。</summary>
+    public const string PistolLaserItemId = "pistol_laser";
+
+    public static bool IsPistolLaser(ItemData data)
+    {
+        return data != null && string.Equals(data.itemId, PistolLaserItemId, System.StringComparison.Ordinal);
+    }
+
+    public static bool SupportsPistolLaser(ItemData data)
+    {
+        return data != null && data.itemType == ItemType.Weapon && data.weaponType == WeaponType.Pistol;
+    }
+
+    public const string RifleOpticScopeItemId = "optic_scope_rifle";
+
+    /// <summary>判断物品定义是否为标准步枪瞄准镜。</summary>
+    public static bool IsOpticScopeItem(ItemData data)
+    {
+        if (data == null)
+        {
+            return false;
+        }
+
+        return string.Equals(data.itemId, RifleOpticScopeItemId, System.StringComparison.Ordinal);
+    }
+
+    /// <summary>判断物品定义是否为支持装配标准瞄准镜的武器（春田、刺鳐或 CQBR）。</summary>
+    public static bool SupportsOpticScope(ItemData data)
+    {
+        if (data == null || data.itemType != ItemType.Weapon)
+        {
+            return false;
+        }
+
+        return data.weaponType == WeaponType.SpringfieldM1903
+            || data.weaponType == WeaponType.Rifle
+            || data.weaponType == WeaponType.Stingray;
+    }
+
+    /// <summary>判断两件实例是否可以执行配件装配（不区分先后顺序）。</summary>
+    public bool CanAttachScope(GridItem scopeItem, GridItem weaponItem)
+    {
+        if (scopeItem == null || weaponItem == null || ReferenceEquals(scopeItem, weaponItem))
+        {
+            return false;
+        }
+
+        if (!ContainsInstance(scopeItem) || !ContainsInstance(weaponItem))
+        {
+            return false;
+        }
+
+        if (scopeItem.item == null || weaponItem.item == null || scopeItem.count <= 0 || weaponItem.count <= 0)
+        {
+            return false;
+        }
+
+        // 复用已有单配件存储位，安装关系保存在目标武器实例上。
+        if (IsPistolLaser(scopeItem.item))
+        {
+            return SupportsPistolLaser(weaponItem.item) && !weaponItem.HasAttachedScope;
+        }
+
+        if (!IsOpticScopeItem(scopeItem.item) || !SupportsOpticScope(weaponItem.item))
+        {
+            return false;
+        }
+
+        return !weaponItem.HasAttachedScope;
+    }
+
+    /// <summary>将兼容配件装到指定武器上，移除独立配件并保留枪支原占位。</summary>
+    public bool TryAttachScope(GridItem scopeItem, GridItem weaponItem)
+    {
+        if (!CanAttachScope(scopeItem, weaponItem))
+        {
+            return false;
+        }
+
+        string scopeId = scopeItem.item.itemId;
+        if (scopeItem.count > 1)
+        {
+            scopeItem.count -= 1;
+        }
+        else
+        {
+            items.Remove(scopeItem);
+        }
+
+        weaponItem.attachedScopeItemId = scopeId;
+        System.Action presentationHandler = PresentationRequest;
+        if (presentationHandler != null)
+        {
+            presentationHandler();
+        }
+
+        NotifyChanged();
+        return true;
+    }
+
+    /// <summary>判断指定武器实例当前是否可拆下已装配的瞄准镜。</summary>
+    public bool CanDetachScope(GridItem weaponItem)
+    {
+        if (weaponItem == null || !ContainsInstance(weaponItem))
+        {
+            return false;
+        }
+
+        return weaponItem.HasAttachedScope;
+    }
+
+    /// <summary>从指定武器实例拆下瞄准镜并放回背包空位；空间不足时保持原状并返回提示。</summary>
+    public bool TryDetachScope(GridItem weaponItem, out string failureMessage)
+    {
+        failureMessage = null;
+        if (!CanDetachScope(weaponItem))
+        {
+            failureMessage = "当前武器未装配配件。";
+            return false;
+        }
+
+        EnsureItemCatalog();
+        ItemData scopeDefinition = null;
+        for (int i = 0; i < itemCatalog.Length; i++)
+        {
+            ItemData candidate = itemCatalog[i];
+            if (candidate != null && string.Equals(candidate.itemId, weaponItem.attachedScopeItemId, System.StringComparison.Ordinal))
+            {
+                scopeDefinition = candidate;
+                break;
+            }
+        }
+
+        if (scopeDefinition == null)
+        {
+            failureMessage = "未找到配件物品定义。";
+            return false;
+        }
+
+        if (!TryAddPlanned(scopeDefinition, 1, ResolveInitialDurability(scopeDefinition), null))
+        {
+            failureMessage = "公文包空间不足，无法拆下配件。";
+            return false;
+        }
+
+        weaponItem.attachedScopeItemId = null;
+        System.Action presentationHandler = PresentationRequest;
+        if (presentationHandler != null)
+        {
+            presentationHandler();
+        }
+
+        NotifyChanged();
+        return true;
+    }
+
+    /// <summary>查询背包中指定武器类型是否存在已装配瞄准镜的实例。</summary>
+    public bool HasWeaponWithAttachedScope(WeaponType weaponType)
+    {
+        return HasWeaponAttachment(weaponType, RifleOpticScopeItemId);
+    }
+
+    public bool HasWeaponAttachment(WeaponType weaponType, string attachmentId)
+    {
+        if (string.IsNullOrEmpty(attachmentId))
+        {
+            return false;
+        }
+        for (int i = 0; i < items.Count; i++)
+        {
+            GridItem entry = items[i];
+            if (entry == null || entry.item == null)
+            {
+                continue;
+            }
+
+            if (entry.item.itemType == ItemType.Weapon && entry.item.weaponType == weaponType
+                && string.Equals(entry.attachedScopeItemId, attachmentId, System.StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>查找背包中第一件未安装的独立瞄准镜实例。</summary>
+    public GridItem FindScopeInInventory(bool laser = false)
+    {
+        for (int i = 0; i < items.Count; i++)
+        {
+            GridItem entry = items[i];
+            if (entry == null || entry.count <= 0)
+            {
+                continue;
+            }
+
+            if (laser && IsPistolLaser(entry.item) || !laser && IsOpticScopeItem(entry.item))
+            {
+                return entry;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>获取背包中支持装配瞄准镜的武器实例列表。</summary>
+    public List<GridItem> GetScopeCompatibleWeapons(bool onlyWithoutScope, bool laser = false)
+    {
+        List<GridItem> result = new List<GridItem>();
+        for (int i = 0; i < items.Count; i++)
+        {
+            GridItem entry = items[i];
+            if (entry == null)
+            {
+                continue;
+            }
+
+            bool compatible = SupportsOpticScope(entry.item);
+            if (laser)
+            {
+                compatible = SupportsPistolLaser(entry.item);
+            }
+            if (!compatible)
+            {
+                continue;
+            }
+
+            if (onlyWithoutScope && entry.HasAttachedScope)
+            {
+                continue;
+            }
+
+            result.Add(entry);
+        }
+
+        return result;
+    }
+
+    /// <summary>拖放宿主只读查询两件实例是否对应现有双材料配方或瞄准镜装配组合。</summary>
     /// <param name="first">第一件候选实例。</param>
     /// <param name="second">第二件候选实例。</param>
     public bool CanCombine(GridItem first, GridItem second)
     {
+        if (CanAttachScope(first, second) || CanAttachScope(second, first))
+        {
+            return true;
+        }
+
         return FindCraftResult(first, second) != null;
     }
 
-    /// <summary>拖放组合提交入口；验证材料、保存事务、扣料并规划产物，失败恢复原实例，成功后发送表现与变化事实。</summary>
+    /// <summary>拖放组合提交入口；支持瞄准镜装配到春田/CQBR，以及原有双材料配方合成。</summary>
     /// <param name="first">第一件材料实例。</param>
     /// <param name="second">第二件材料实例，可与第一件为同一堆叠。</param>
     /// <param name="result">成功时的产物定义，失败时清为空。</param>
@@ -946,6 +1190,28 @@ System.Action presentationHandler = PresentationRequest;
         result = null;
         if (!ContainsInstance(first) || !ContainsInstance(second) || first.item == null || second.item == null || first.count <= 0 || second.count <= 0)
         {
+            return false;
+        }
+
+        if (CanAttachScope(first, second))
+        {
+            if (TryAttachScope(first, second))
+            {
+                result = second.item;
+                return true;
+            }
+
+            return false;
+        }
+
+        if (CanAttachScope(second, first))
+        {
+            if (TryAttachScope(second, first))
+            {
+                result = first.item;
+                return true;
+            }
+
             return false;
         }
 
@@ -1274,7 +1540,54 @@ bool duplicate = requirementBuffer.Count == 1 && requirementBuffer[0].count == 2
             }
         }
 
+        // 支持 RE4R 经典两步草药拖放组合：
+        // (绿+红)+黄 / (绿+黄)+红 -> 混合草药（绿+红+黄）
+        // (绿+绿)+红 / (绿+红)+绿 -> 混合草药（绿+绿+红）
+        string multiStepResultId = ResolveMultiStepHerbCombineId(firstId, secondId);
+        if (!string.IsNullOrEmpty(multiStepResultId))
+        {
+            ItemData multiStepResult = FindItemData(multiStepResultId);
+            if (multiStepResult != null)
+            {
+                return multiStepResult;
+            }
+        }
+
         return null;
+    }
+
+    private static string ResolveMultiStepHerbCombineId(string firstId, string secondId)
+    {
+        if (IsUnorderedPair(firstId, secondId, "mixed_herb_gr", "yellow_herb")
+            || IsUnorderedPair(firstId, secondId, "mixed_herb_gy", "red_herb"))
+        {
+            return "mixed_herb_gry";
+        }
+
+        if (IsUnorderedPair(firstId, secondId, "mixed_herb_gg", "red_herb")
+            || IsUnorderedPair(firstId, secondId, "mixed_herb_gr", "green_herb"))
+        {
+            return "mixed_herb_ggr";
+        }
+
+        return null;
+    }
+
+    private static bool IsUnorderedPair(string a, string b, string expectedA, string expectedB)
+    {
+        if (string.Equals(a, expectedA, System.StringComparison.Ordinal)
+            && string.Equals(b, expectedB, System.StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        if (string.Equals(a, expectedB, System.StringComparison.Ordinal)
+            && string.Equals(b, expectedA, System.StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return false;
     }
 
     /// <summary>保留既有目录准备兼容入口；当前目录只由 Initialize 注入，此方法不加载资源或补建服务。</summary>

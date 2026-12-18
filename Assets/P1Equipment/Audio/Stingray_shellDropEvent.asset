@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: Stingray_shellDropEvent
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 480fc1dc594a2e747953d3760cd8abda, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 6a632f93348489a4ba28f2375380e0cf, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 1b2e802d47d679f449813d53d8245be9, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 9f42f48f61b57e944866996678987354, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 32821cc54b9742c4bad39c2ac2d4907d, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 44fbe56d5d589ee4a8f318cf44bfa45f, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: f586916095bd99340bf6943282586799, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 753674eaaa367cc4ea1210f3c05c5594, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.22
+  volumeRange: {x: 0.95, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1
+  maxDistance: 18
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 4
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

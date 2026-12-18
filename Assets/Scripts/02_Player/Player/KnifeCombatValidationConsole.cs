@@ -76,12 +76,15 @@ public sealed class KnifeCombatValidationConsole : MonoBehaviour
     { result.Add((pass ? "通过｜" : "失败｜") + name); LatestReport = string.Join("\n", result); }
     private string[] NewLog(long startPoint) => knife.ReadDiagnosticsAfter(startPoint);
     private int ActionCount(string[] log, string action) => log.Count(row => row.EndsWith("｜动作切换｜" + action, StringComparison.Ordinal));
+    private bool savedDiagnostics;
     private IEnumerator ExecuteAcceptance()
     {
         AcceptanceRuntimeMiddle = true; result.Clear(); originalInputEnable = input != null && input.enabled;
         originalTimeScale = Time.timeScale;
+        savedDiagnostics = knife.recordDiagnostics;
         validateKnifeInstance = knife.inventory.GetFirstItem("knife");
         if (validateKnifeInstance == null) { Check("验证前持有可用小刀", false); AcceptanceRuntimeMiddle = false; yield break; }
+        knife.recordDiagnostics = true;
         originalKnifeDefinition = validateKnifeInstance.item; originalKnifeDurability = validateKnifeInstance.currentDurability;
         originalKnifeHorizontalCoordinate = validateKnifeInstance.gridX; originalKnifeVerticalCoordinate = validateKnifeInstance.gridY; originalKnifeRotation = validateKnifeInstance.rotation;
         if (input != null) input.enabled = false;
@@ -137,13 +140,18 @@ public sealed class KnifeCombatValidationConsole : MonoBehaviour
         LatestReport = string.Join("\n", result);
         File.WriteAllText(Path.Combine(directory, "运行验收.txt"), LatestReport);
         File.WriteAllLines(Path.Combine(directory, "判定日志.txt"), knife.ReadDiagnostics());
+        knife.recordDiagnostics = savedDiagnostics;
         AcceptanceRuntimeMiddle = false;
     }
     private void OnDisable()
     {
         if (!AcceptanceRuntimeMiddle) return;
         StopAllCoroutines(); Time.timeScale = originalTimeScale;
-        knife?.Interrupt(false);
+        if (knife != null)
+        {
+            knife.recordDiagnostics = savedDiagnostics;
+            knife.Interrupt(false);
+        }
         if (originalKnifeDefinition != null && knife != null && knife.inventory != null) RestoreValidateKnife();
         if (input != null) input.enabled = originalInputEnable;
         foreach (var objectValue in temporaryObject) if (objectValue != null) Destroy(objectValue); temporaryObject.Clear();
@@ -181,7 +189,8 @@ public sealed class KnifeCombatValidationConsole : MonoBehaviour
     {
         enemy.transform.position = knife.transform.position + knife.transform.forward * (front ? 1 : -1);
         enemy.combatModule.BeginAttack();
-        return new KnifeIncomingAttackContext { attacker = enemy, attackId = enemy.combatModule.KnifeIncomingAttackId, attackSegment = 0,
+        return new KnifeIncomingAttackContext { attacker = enemy, sourceIdentity = enemy.actionCoordinator.Identity,
+            attackId = enemy.combatModule.KnifeIncomingAttackId, attackSegment = 0,
             contactTime = Time.timeAsDouble, contactPosition = knife.transform.position + Vector3.up + knife.transform.forward * .35f,
             direction = -knife.transform.forward, canParry = canParry, category = KnifeIncomingAttackCategory.CloseRange, damage = 5 };
     }
@@ -205,7 +214,11 @@ public sealed class KnifeCombatValidationConsole : MonoBehaviour
         knife.CommitIncomingAttack(sameFrameFirst); knife.CommitIncomingAttack(sameFrameSecond);
         yield return null; yield return null;
         var log = NewLog(startPoint);
-        Check("同帧双敌一次完美另一击不受保护", log.Count(row => row.Contains("来袭裁定｜Perfect")) == 1 && log.Count(row => row.Contains("来袭裁定｜Failure")) == 1 && CurrentDurability == durability - 1 && knife.player.currentHealth == health - 5);
+        int expectedCost = knife.configuration.perfectParryConsumption + knife.configuration.normalParryConsumption;
+        bool onePerfect = log.Count(row => row.Contains("来袭裁定｜Perfect")) == 1;
+        bool oneNormal = log.Count(row => row.Contains("来袭裁定｜Normal")) == 1;
+        Check("同帧双敌持防一次完美一次普通，各扣一次耐久", onePerfect && oneNormal
+            && CurrentDurability == durability - expectedCost && knife.player.currentHealth == health);
         yield return new WaitForSeconds(1.8f);
         knife.player.Heal(100);
         knife.Interrupt(false);

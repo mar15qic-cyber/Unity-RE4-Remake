@@ -12,6 +12,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: aaba7904183182f41aa23152c4b279ed, type: 3}
   m_Name: "\u5973\u6751\u6C11 A\u8BED\u97F3\u914D\u7F6E"
   m_EditorClassIdentifier: 
+  reactionBanks:
+  - FemaleA
+  - FemaleB
+  - FemaleC
   voices:
   - voiceType: 0
     eventData: {fileID: 11400000, guid: 797a728075628a147a76565dfd04ae5d, type: 2}

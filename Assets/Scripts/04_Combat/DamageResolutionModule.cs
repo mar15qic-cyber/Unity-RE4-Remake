@@ -6,6 +6,139 @@ using GameArchitecture;
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Assembly-CSharp", "伤害结算模块")]
 public static class DamageResolutionModule
 {
+    // 只对佣兵生成的实例生效。特殊阶段使用独立倍率，不再叠加普通增伤。
+    internal const float MercenaryEnemyHealthScale = 0.9f;
+    internal const float MercenaryPlayerHealth = 100f;
+    internal const float MercenaryMayhemFireRateMultiplier = 1.85f;
+    internal const float MercenaryMayhemReloadSpeedMultiplier = 1.90f;
+    internal const float MercenaryMayhemDamageMultiplier = 1.50f;
+    internal const float MercenaryMayhemMoveSpeedMultiplier = 1.15f;
+
+    private const float MercenarySpecialScale = 1.2f;
+    private const float MercenaryPistolScale = 2f;
+    private const float MercenaryShotgunScale = 2.4f;
+    private const float MercenaryTechniqueDamage = 60f;
+    private static bool mercenaryMayhemCombatActive;
+
+    internal static bool IsMercenaryMayhemCombatActive
+    {
+        get
+        {
+            return mercenaryMayhemCombatActive && GameModeLaunchContext.IsMercenariesMode;
+        }
+    }
+
+    internal static float ActiveFireRateMultiplier
+    {
+        get
+        {
+            if (IsMercenaryMayhemCombatActive)
+            {
+                return MercenaryMayhemFireRateMultiplier;
+            }
+
+            return 1f;
+        }
+    }
+
+    internal static float ActiveReloadSpeedMultiplier
+    {
+        get
+        {
+            if (IsMercenaryMayhemCombatActive)
+            {
+                return MercenaryMayhemReloadSpeedMultiplier;
+            }
+
+            return 1f;
+        }
+    }
+
+    internal static float ActiveDamageMultiplier
+    {
+        get
+        {
+            if (IsMercenaryMayhemCombatActive)
+            {
+                return MercenaryMayhemDamageMultiplier;
+            }
+
+            return 1f;
+        }
+    }
+
+    internal static float ActiveMoveSpeedMultiplier
+    {
+        get
+        {
+            if (IsMercenaryMayhemCombatActive)
+            {
+                return MercenaryMayhemMoveSpeedMultiplier;
+            }
+
+            return 1f;
+        }
+    }
+
+    internal static void SetMercenaryMayhemCombatActive(bool active)
+    {
+        if (active && GameModeLaunchContext.IsMercenariesMode)
+        {
+            mercenaryMayhemCombatActive = true;
+        }
+        else
+        {
+            mercenaryMayhemCombatActive = false;
+        }
+    }
+
+    internal static float ResolveFirearmBaseDamage(VillagerController target, WeaponType type, float damage)
+    {
+        if (target == null || !target.IsMercenarySpawn)
+        {
+            return damage;
+        }
+
+        float resolved = damage;
+        if (type == WeaponType.Pistol || type == WeaponType.Shotgun || type == WeaponType.RiotGun)
+        {
+            if (target.IsMercenarySpecialPhase)
+            {
+                resolved = damage * MercenarySpecialScale;
+            }
+            else if (type == WeaponType.Pistol)
+            {
+                resolved = damage * MercenaryPistolScale;
+            }
+            else
+            {
+                resolved = damage * MercenaryShotgunScale;
+            }
+        }
+
+        return resolved * ActiveDamageMultiplier;
+    }
+
+    internal static float ResolveTechniqueDamage(VillagerController target, float damage)
+    {
+        if (target == null || !target.IsMercenarySpawn)
+        {
+            return damage;
+        }
+
+        float resolved;
+        if (target.IsMercenarySpecialPhase)
+        {
+            resolved = damage * MercenarySpecialScale;
+        }
+        else
+        {
+            resolved = MercenaryTechniqueDamage;
+        }
+
+        return resolved * ActiveDamageMultiplier;
+    }
+
     /// <summary>由武器普通命中调用，将伤害和命中位置提交给可受伤目标。</summary>
     public static void CommitNormalHit(IDamageable target, float damage, Vector3 position)
     {
@@ -40,6 +173,33 @@ public static class DamageResolutionModule
         return Commit(request, target, bodyPart, normal, impactSoundHandled, true, ref shot, bloodEffect, deferBloodPresentation, bloodDirection);
     }
 
+    internal static void CommitBlast(VillagerController target, float damage, Vector3 center, Vector3 hitPoint,
+        float strength, bool heavy)
+    {
+        if (target == null || target.IsDead || target.combatModule == null || damage <= 0f)
+        {
+            return;
+        }
+
+        EnemyAIManager enemies = EnemyAIManager.Instance;
+        if (enemies != null && enemies.IsBellWithdrawal)
+        {
+            return;
+        }
+
+        float before = target.currentHealth;
+        CombatEventDispatcher.PublishEnemyDamageContext(target, 4, 4);
+        target.combatModule.TakeBlastDamage(damage, center, hitPoint, strength, heavy);
+        float applied = Mathf.Max(0f, before - target.currentHealth);
+        if (applied > 0f)
+        {
+            Vector3 normal = (hitPoint - center).normalized;
+            CombatEventDispatcher.PublishHit(new HitResult(target.gameObject, hitPoint, normal, HitboxType.Chest,
+                applied, target.IsDead, false, true));
+            VillageLeonDialogue.ReportEnemyHealth(target, before, target.currentHealth);
+        }
+    }
+
     /// <summary>由公开伤害入口和枪械伤害入口调用；校验请求与目标，提交命中并返回实际扣血结果。</summary>
     private static DamageResult Commit(DamageRequest request, VillagerController target, HitboxType bodyPart,
         Vector3 normal, bool impactSoundHandled, bool firearm, ref FirearmBodyTechniqueShot shot, ChapterOneEffect bloodEffect, bool deferBloodPresentation = false, Vector3 bloodDirection = default)
@@ -72,6 +232,23 @@ public static class DamageResolutionModule
 
             shot.action = request.AttackAction;
             shot.target = request.Context.Target;
+        }
+
+        if (firearm)
+        {
+            int killMethodCode = 0;
+            if (bodyPart == HitboxType.Head)
+            {
+                killMethodCode = 1;
+            }
+            else if (target.IsMercenarySpawn && shot.shotgun && shot.headRawDamage > 0f)
+            {
+                // 同一发在同一目标上已有头部伤害。只修正加时归属，不重复增加爆头狂攻能量。
+                killMethodCode = CombatEventDispatcher.MixedHeadshotCode;
+            }
+
+            int weaponCategoryCode = ResolveFirearmCategory(shot.weaponType);
+            CombatEventDispatcher.PublishEnemyDamageContext(target, killMethodCode, weaponCategoryCode);
         }
 
         CommitEnemyHit(target, bodyPart, request.BaseDamage, request.HitPosition, normal, impactSoundHandled,
@@ -142,5 +319,18 @@ public static class DamageResolutionModule
         }
         CombatEventDispatcher.PublishHit(hit);
         VillageLeonDialogue.ReportEnemyHealth(target, originalHealth, target.currentHealth);
+    }
+
+    internal static int ResolveFirearmCategory(WeaponType type)
+    {
+        if (type == WeaponType.Shotgun || type == WeaponType.RiotGun)
+        {
+            return 1;
+        }
+        if (type == WeaponType.Rifle || type == WeaponType.SpringfieldM1903 || type == WeaponType.Stingray)
+        {
+            return 2;
+        }
+        return 0;
     }
 }

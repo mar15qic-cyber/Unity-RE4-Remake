@@ -48,6 +48,9 @@ public class LeonFingerIKController : MonoBehaviour
     [Header("最终反向动力学组件")]
     [SerializeField]
     private FingerRig fingerRig;
+    [Tooltip("开启后在控制台输出手指反向动力学初始化及武器目标建立日志")]
+    [SerializeField]
+    private bool enableDebugLog;
     [Header("权重过渡")]
     [SerializeField, Range(0f, 30f)]
     private float weightTransitionSpeed = 12f;
@@ -117,9 +120,23 @@ public class LeonFingerIKController : MonoBehaviour
 
     void LateUpdate()
     {
+        WeaponType weapon = GetCurrentWeapon();
         bool ladderOwnsFingers = coordinator != null && coordinator.IsLadderActionActive;
         bool knifeOwnsFingers = combat != null && combat.knifeModule != null && combat.knifeModule.Active;
-        if (ladderOwnsFingers || knifeOwnsFingers || controller != null && controller.IsHeldByTrap)
+        bool usesAuthoredWeaponFingers = weapon == WeaponType.SpringfieldM1903 || ProjectileBase.IsThrowable(weapon);
+        if (usesAuthoredWeaponFingers)
+        {
+            if (fingerRig != null && fingerRig.weight > 0f)
+            {
+                foreach (Finger finger in fingerRig.fingers)
+                {
+                    finger.weight = 0f;
+                }
+            }
+            // 使用剪辑内的手型，切入时清除前一把武器的手指约束。
+            lastWeapon = weapon;
+        }
+        if (usesAuthoredWeaponFingers || ladderOwnsFingers || knifeOwnsFingers || controller != null && controller.IsHeldByTrap)
         {
             if (fingerRig != null)
             {
@@ -141,7 +158,6 @@ public class LeonFingerIKController : MonoBehaviour
             return;
         }
 
-        WeaponType weapon = GetCurrentWeapon();
         bool allowRuntimeCapture = CanCaptureRuntimeTargets();
         if (weapon != lastWeapon)
         {
@@ -186,7 +202,10 @@ public class LeonFingerIKController : MonoBehaviour
         currentWeight = 0f;
         weightVelocity = 0f;
         initialized = true;
-        Debug.Log($"[里昂手指反向动力学] 已配置 {bindings.Count} 根手指，目标将在对应武器首次使用时建立。", this);
+        if (enableDebugLog)
+        {
+            Debug.Log($"[里昂手指反向动力学] 已配置 {bindings.Count} 根手指，目标将在对应武器首次使用时建立。", this);
+        }
         return true;
     }
 
@@ -299,7 +318,10 @@ public class LeonFingerIKController : MonoBehaviour
         if (legacy != null)
         {
             legacy.enabled = false;
-            Debug.Log("[里昂手指反向动力学] 已停用旧版手指骨骼覆盖脚本。", this);
+            if (enableDebugLog)
+            {
+                Debug.Log("[里昂手指反向动力学] 已停用旧版手指骨骼覆盖脚本。", this);
+            }
         }
     }
 
@@ -463,7 +485,10 @@ public class LeonFingerIKController : MonoBehaviour
         }
 
         targetSets.Add(weapon, set);
-        Debug.Log($"[里昂手指反向动力学] 已为 {weapon} 建立 {set.targets.Count} 个武器跟随目标。", this);
+        if (enableDebugLog)
+        {
+            Debug.Log($"[里昂手指反向动力学] 已为 {weapon} 建立 {set.targets.Count} 个武器跟随目标。", this);
+        }
     }
 
     private void CapturePersistentWeaponTargets(WeaponType weapon)

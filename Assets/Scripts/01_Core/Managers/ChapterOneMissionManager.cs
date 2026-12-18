@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using GameArchitecture;
 using UnityEngine;
 
 /// <summary>
@@ -88,7 +89,12 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
     private readonly Dictionary<VillagerController, int> trackedSpawnTokens = new Dictionary<VillagerController, int>();
     /// <summary>待按上限与存活时间规则归还对象池的尸体队列。</summary>
     private readonly List<PooledCorpseRecord> activeCorpses = new List<PooledCorpseRecord>();
+    private readonly HashSet<VillagerController> trackedStoryAxeEnemies = new HashSet<VillagerController>();
+    private readonly HashSet<GameObject> storyDlcPrefabs = new HashSet<GameObject>();
     private int nextSpawnToken = 1;
+    private int storyReinforcementSelectionIndex;
+    private GameObject storyPitchforkPrefab;
+    private GameObject storyAxePrefab;
     private Transform runtimeEnemyContainer;
     private const int PrewarmPerGanadoPrefab = 3;
     private const int MaxActiveCorpseCount = 6;
@@ -135,6 +141,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
             return false;
         }
 
+        RefreshStoryDlcEnemyPrefabs();
         PrewarmGanadoPools();
 
         if (gameObject.scene.path == VillageBellSequence.VillageScenePath)
@@ -157,6 +164,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
             generate.PrepareEntranceActors(sawmanTemplate);
             Rules.InitializeVillage(BellKillTarget, survivalDuration, waveConfiguration.VillagePatrolCount,
                 waveConfiguration.ReinforcementSize);
+            Rules.EnableContinuousVillage(waveConfiguration.VillagePatrolCount + Mathf.Max(0, waveConfiguration.villageReserve));
         }
         else
         {
@@ -186,6 +194,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
             yield break;
         }
 
+        RefreshStoryDlcEnemyPrefabs();
         yield return PrewarmGanadoPoolsStaged(progress =>
         {
             if (onProgress != null)
@@ -241,6 +250,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
             yield return null;
             Rules.InitializeVillage(BellKillTarget, survivalDuration, waveConfiguration.VillagePatrolCount,
                 waveConfiguration.ReinforcementSize);
+            Rules.EnableContinuousVillage(waveConfiguration.VillagePatrolCount + Mathf.Max(0, waveConfiguration.villageReserve));
         }
         else
         {
@@ -279,8 +289,16 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         for (int index = 0; index < total; index++)
         {
             ChapterWaveConfiguration.VillagePatrolPost post = waveConfiguration.GetVillagePatrolPost(index);
-            VillagerController enemy = generate.GeneratePatrol(GetNextGanadoPrefab(), post);
-            if (!RegisterSpawn(enemy, MissionEnemyType.Ganado))
+            GameObject selectedPrefab = ResolveStoryPatrolPrefab(index, total);
+            bool selectedStoryAxe = storyAxePrefab != null && selectedPrefab == storyAxePrefab;
+            VillagerController enemy = generate.GeneratePatrol(selectedPrefab, post);
+            if (enemy == null && (selectedPrefab == storyPitchforkPrefab || selectedPrefab == storyAxePrefab))
+            {
+                selectedStoryAxe = false;
+                enemy = generate.GeneratePatrol(GetNextGanadoPrefab(), post);
+            }
+
+            if (!RegisterSpawn(enemy, MissionEnemyType.Ganado, false, selectedStoryAxe))
             {
                 Debug.LogError($"[第一章任务] 开场巡逻点 {post.spawnPosition} 找不到可用的导航和站立空间。", this);
                 List<VillagerController> rollbackEnemies = new List<VillagerController>(trackedEnemies.Keys);
@@ -323,8 +341,16 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         for (int index = 0; index < total; index++)
         {
             ChapterWaveConfiguration.VillagePatrolPost post = waveConfiguration.GetVillagePatrolPost(index);
-            VillagerController enemy = generate.GeneratePatrol(GetNextGanadoPrefab(), post);
-            if (!RegisterSpawn(enemy, MissionEnemyType.Ganado))
+            GameObject selectedPrefab = ResolveStoryPatrolPrefab(index, total);
+            bool selectedStoryAxe = storyAxePrefab != null && selectedPrefab == storyAxePrefab;
+            VillagerController enemy = generate.GeneratePatrol(selectedPrefab, post);
+            if (enemy == null && (selectedPrefab == storyPitchforkPrefab || selectedPrefab == storyAxePrefab))
+            {
+                selectedStoryAxe = false;
+                enemy = generate.GeneratePatrol(GetNextGanadoPrefab(), post);
+            }
+
+            if (!RegisterSpawn(enemy, MissionEnemyType.Ganado, false, selectedStoryAxe))
             {
                 Debug.LogError($"[第一章任务] 开场巡逻点 {post.spawnPosition} 找不到可用的导航和站立空间。", this);
                 List<VillagerController> rollbackEnemies = new List<VillagerController>(trackedEnemies.Keys);
@@ -533,7 +559,17 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         {
             return;
         }
-        if (RegisterSpawn(generate.GenerateReinforcement(GetNextGanadoPrefab()), MissionEnemyType.Ganado))
+        GameObject prefab = ResolveStoryReinforcementPrefab();
+        storyReinforcementSelectionIndex++;
+        bool selectedStoryAxe = storyAxePrefab != null && prefab == storyAxePrefab;
+        VillagerController enemy = generate.GenerateReinforcement(prefab);
+        if (enemy == null && (prefab == storyPitchforkPrefab || prefab == storyAxePrefab))
+        {
+            selectedStoryAxe = false;
+            enemy = generate.GenerateReinforcement(GetNextGanadoPrefab());
+        }
+
+        if (RegisterSpawn(enemy, MissionEnemyType.Ganado, false, selectedStoryAxe))
         {
             nextQuietPatrolTime = -1f;
         }
@@ -545,8 +581,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
 
     private void UpdateVillageReinforcements()
     {
-        bool needsMinimumCombatants = Rules.AliveCount < 4 && Rules.TotalKills < waveConfiguration.ReinforcementSize;
-        if (Rules.PendingReinforcements == 0 && !needsMinimumCombatants)
+        if (Rules.PendingReinforcements <= 0)
         {
             nextReinforcementTime = -1f;
             return;
@@ -562,9 +597,46 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
             return;
         }
 
-        if (RegisterSpawn(generate.GenerateReinforcement(GetNextGanadoPrefab()), MissionEnemyType.Ganado, !needsMinimumCombatants))
+        // 估算赶路时间，仅控制储备数量，不因连续击杀缩短生成间隔。
+        int approaching = 0;
+        int nearby = 0;
+        foreach (var actor in trackedEnemies.Keys)
         {
-            nextReinforcementTime = Time.time + waveSpawnInterval;
+            if (actor == null || actor.IsDead)
+            {
+                continue;
+            }
+            float distance = Vector3.Distance(player.transform.position, actor.transform.position);
+            if (distance <= 6f)
+            {
+                nearby++;
+            }
+            else if (distance <= 6f + EnemyContext.StandingChaseAgentSpeed * waveConfiguration.villageArrivalHorizon)
+            {
+                approaching++;
+            }
+        }
+        if (nearby + approaching >= waveConfiguration.VillagePatrolCount &&
+            Rules.AliveCount - nearby >= waveConfiguration.villageReserve)
+        {
+            nextReinforcementTime = Time.time + .5f;
+            return;
+        }
+
+        GameObject prefab = ResolveStoryReinforcementPrefab();
+        storyReinforcementSelectionIndex++;
+        bool selectedStoryAxe = storyAxePrefab != null && prefab == storyAxePrefab;
+        VillagerController enemy = generate.GenerateReinforcement(prefab);
+        if (enemy == null && (prefab == storyPitchforkPrefab || prefab == storyAxePrefab))
+        {
+            selectedStoryAxe = false;
+            enemy = generate.GenerateReinforcement(GetNextGanadoPrefab());
+        }
+
+        if (RegisterSpawn(enemy, MissionEnemyType.Ganado, true, selectedStoryAxe))
+        {
+            nextReinforcementTime = Time.time + Mathf.Max(.2f, waveConfiguration.villageReplenishInterval);
+
         }
         else
         {
@@ -602,11 +674,20 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
 
         for (int index = 0; index < ganadoCount; index++)
         {
-            GameObject prefab = GetNextGanadoPrefab();
-            while (!TrySpawnEnemy(prefab, MissionEnemyType.Ganado))
+            GameObject prefab = ResolveStoryReinforcementPrefab();
+            storyReinforcementSelectionIndex++;
+            bool selectedStoryAxe = storyAxePrefab != null && prefab == storyAxePrefab;
+            bool spawned = TrySpawnEnemy(prefab, MissionEnemyType.Ganado, selectedStoryAxe);
+            while (!spawned)
             {
                 yield return new WaitForSeconds(spawnRetryDelay);
-                prefab = GetNextGanadoPrefab();
+                if (selectedStoryAxe || prefab == storyPitchforkPrefab)
+                {
+                    prefab = GetNextGanadoPrefab();
+                    selectedStoryAxe = false;
+                }
+
+                spawned = TrySpawnEnemy(prefab, MissionEnemyType.Ganado, selectedStoryAxe);
             }
 
             if (waveSpawnInterval > 0f)
@@ -639,13 +720,13 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         LogMission($"第 {currentWave} 波敌人已全部进入战场。");
     }
 
-    bool TrySpawnEnemy(GameObject prefab, MissionEnemyType enemyType)
+    bool TrySpawnEnemy(GameObject prefab, MissionEnemyType enemyType, bool storyAxe = false)
     {
         bool usePool = enemyType == MissionEnemyType.Ganado;
-        return RegisterSpawn(generate.Generate(prefab, usePool), enemyType);
+        return RegisterSpawn(generate.Generate(prefab, usePool), enemyType, false, storyAxe);
     }
 
-    private bool RegisterSpawn(VillagerController enemy, MissionEnemyType enemyType, bool reinforcement = false)
+    private bool RegisterSpawn(VillagerController enemy, MissionEnemyType enemyType, bool reinforcement = false, bool storyAxe = false)
     {
         if (enemy == null)
         {
@@ -665,6 +746,16 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         enemy.missionEnemyType = enemyType;
         EnemyCombatTimeline.Register(enemy, currentWave);
         trackedEnemies.Add(enemy, enemyType);
+        if (enemyType == MissionEnemyType.Ganado)
+        {
+            enemy.InitializePhaseFourParticipants();
+            enemy.SetStoryPlagaMutationBlocked(true);
+            if (storyAxe)
+            {
+                trackedStoryAxeEnemies.Add(enemy);
+            }
+        }
+
         enemy.Died += OnMissionEnemyDied;
         if (!enemyObject.activeSelf)
         {
@@ -683,6 +774,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         }
 
         enemy.Died -= OnMissionEnemyDied;
+        trackedStoryAxeEnemies.Remove(enemy);
         StartVillageCombatIfReady();
 
         int spawnToken;
@@ -882,6 +974,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         }
 
         trackedEnemies.Clear();
+        trackedStoryAxeEnemies.Clear();
         trackedSpawnTokens.Clear();
         activeCorpses.Clear();
     }
@@ -904,24 +997,29 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
 
     private void PrewarmGanadoPools()
     {
-        if (ganadoPrefabs == null || ganadoPrefabs.Length == 0 || GameObjectPoolManager.Instance == null)
+        if (GameObjectPoolManager.Instance == null)
         {
             return;
         }
 
-        for (int i = 0; i < ganadoPrefabs.Length; i++)
+        if (ganadoPrefabs != null)
         {
-            GameObject prefab = ganadoPrefabs[i];
-            if (prefab != null)
+            for (int i = 0; i < ganadoPrefabs.Length; i++)
             {
-                GameObjectPoolManager.Instance.Prewarm(prefab, PrewarmPerGanadoPrefab);
+                GameObject prefab = ganadoPrefabs[i];
+                if (prefab != null)
+                {
+                    GameObjectPoolManager.Instance.Prewarm(prefab, PrewarmPerGanadoPrefab);
+                }
             }
         }
+
+        PrewarmStoryDlcPools();
     }
 
     private IEnumerator PrewarmGanadoPoolsStaged(Action<float> onProgress)
     {
-        if (ganadoPrefabs == null || ganadoPrefabs.Length == 0 || GameObjectPoolManager.Instance == null)
+        if (GameObjectPoolManager.Instance == null)
         {
             if (onProgress != null)
             {
@@ -931,13 +1029,25 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
             yield break;
         }
 
-        List<GameObject> uniquePrefabs = new List<GameObject>(ganadoPrefabs.Length);
-        for (int i = 0; i < ganadoPrefabs.Length; i++)
+        List<GameObject> uniquePrefabs = new List<GameObject>();
+        if (ganadoPrefabs != null)
         {
-            GameObject prefab = ganadoPrefabs[i];
-            if (prefab != null && !uniquePrefabs.Contains(prefab))
+            for (int i = 0; i < ganadoPrefabs.Length; i++)
             {
-                uniquePrefabs.Add(prefab);
+                GameObject prefab = ganadoPrefabs[i];
+                if (prefab != null && !uniquePrefabs.Contains(prefab))
+                {
+                    uniquePrefabs.Add(prefab);
+                }
+            }
+        }
+
+        List<GameObject> storyPrefabs = new List<GameObject>(storyDlcPrefabs);
+        for (int i = 0; i < storyPrefabs.Count; i++)
+        {
+            if (storyPrefabs[i] != null && !uniquePrefabs.Contains(storyPrefabs[i]))
+            {
+                uniquePrefabs.Add(storyPrefabs[i]);
             }
         }
 
@@ -954,7 +1064,13 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
 
         for (int i = 0; i < total; i++)
         {
-            GameObjectPoolManager.Instance.Prewarm(uniquePrefabs[i], PrewarmPerGanadoPrefab);
+            int prewarmCount = PrewarmPerGanadoPrefab;
+            if (storyDlcPrefabs.Contains(uniquePrefabs[i]))
+            {
+                prewarmCount = 1;
+            }
+
+            GameObjectPoolManager.Instance.Prewarm(uniquePrefabs[i], prewarmCount);
             if (onProgress != null)
             {
                 onProgress((float)(i + 1) / total);
@@ -962,23 +1078,242 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
 
             yield return null;
         }
+
     }
 
     private void ClearGanadoPools()
     {
-        if (!GameObjectPoolManager.HasInstance || ganadoPrefabs == null)
+        if (GameObjectPoolManager.HasInstance)
         {
-            return;
-        }
-
-        for (int i = 0; i < ganadoPrefabs.Length; i++)
-        {
-            GameObject prefab = ganadoPrefabs[i];
-            if (prefab != null)
+            if (ganadoPrefabs != null)
             {
-                GameObjectPoolManager.Instance.ClearPool(prefab);
+                for (int i = 0; i < ganadoPrefabs.Length; i++)
+                {
+                    GameObject prefab = ganadoPrefabs[i];
+                    if (prefab != null)
+                    {
+                        GameObjectPoolManager.Instance.ClearPool(prefab);
+                    }
+                }
+            }
+
+            foreach (GameObject prefab in storyDlcPrefabs)
+            {
+                if (prefab != null)
+                {
+                    GameObjectPoolManager.Instance.ClearPool(prefab);
+                }
             }
         }
+
+        storyDlcPrefabs.Clear();
+        storyPitchforkPrefab = null;
+        storyAxePrefab = null;
+    }
+
+    private void RefreshStoryDlcEnemyPrefabs()
+    {
+        storyPitchforkPrefab = null;
+        storyAxePrefab = null;
+        storyDlcPrefabs.Clear();
+        storyReinforcementSelectionIndex = 0;
+
+        IReadOnlyList<DlcEnemyRegistration> registrations = DlcContentRegistry.Shared.Enemies;
+        int eligibleCount = 0;
+        int loadedCount = 0;
+        for (int index = 0; index < registrations.Count; index++)
+        {
+            DlcEnemyRegistration entry = registrations[index];
+            if (!entry.AllowInStory)
+            {
+                continue;
+            }
+
+            bool isPitchfork = string.Equals(entry.EnemyId, "p4_ganado_pitchfork", StringComparison.Ordinal);
+            bool isAxe = string.Equals(entry.EnemyId, "p4_ganado_axe", StringComparison.Ordinal);
+            if (!isPitchfork && !isAxe)
+            {
+                continue;
+            }
+
+            eligibleCount++;
+            string packageName = ResolveDlcPackageName(entry.OwnerDlcId);
+
+            GameObject loadedPrefab;
+            bool loaded = HotUpdateBootstrap.TryLoadDlcAssetSync<GameObject>(packageName, entry.PrefabAddress, out loadedPrefab);
+            if (!loaded || loadedPrefab == null)
+            {
+                Debug.LogWarning("[第一章任务] 主线加载 DLC 敌人失败：package=" + packageName + ", address=" + entry.PrefabAddress + ", enemyId=" + entry.EnemyId);
+                continue;
+            }
+
+            loadedCount++;
+            if (isPitchfork && storyPitchforkPrefab == null)
+            {
+                storyPitchforkPrefab = loadedPrefab;
+                storyDlcPrefabs.Add(loadedPrefab);
+            }
+            else if (isAxe && storyAxePrefab == null)
+            {
+                storyAxePrefab = loadedPrefab;
+                storyDlcPrefabs.Add(loadedPrefab);
+            }
+        }
+
+        if (eligibleCount == 0)
+        {
+            Debug.LogWarning("[第一章任务] 未注册主线可用的草叉或投斧村民，当前敌人注册数=" + registrations.Count);
+        }
+        else if (loadedCount == 0)
+        {
+            Debug.LogWarning("[第一章任务] 主线 DLC 敌人预制件均未加载成功，草叉/战斧将使用普通敌人回退。");
+        }
+        else if (loadedCount > 0)
+        {
+            Debug.Log("[第一章任务] 主线 DLC 敌人预制件已加载：草叉=" + (storyPitchforkPrefab != null) + "，战斧=" + (storyAxePrefab != null) + "，数量=" + loadedCount);
+        }
+    }
+
+    internal static string ResolveDlcPackageName(string ownerDlcId)
+    {
+        DlcContentRegistry registry = DlcContentRegistry.Shared;
+        if (registry != null && registry.LoadedPackages != null)
+        {
+            IReadOnlyList<DlcPackageDescriptor> packages = registry.LoadedPackages;
+            for (int index = 0; index < packages.Count; index++)
+            {
+                DlcPackageDescriptor package = packages[index];
+                if (string.Equals(package.DlcId, ownerDlcId, StringComparison.OrdinalIgnoreCase)
+                    && !string.IsNullOrWhiteSpace(package.PackageName))
+                {
+                    return package.PackageName;
+                }
+            }
+        }
+
+        if (string.Equals(ownerDlcId, "dlc_enemies", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(ownerDlcId))
+        {
+            return "DLC_Enemies";
+        }
+
+        return ownerDlcId;
+    }
+
+    private void PrewarmStoryDlcPools()
+    {
+        foreach (GameObject prefab in storyDlcPrefabs)
+        {
+            if (prefab != null)
+            {
+                GameObjectPoolManager.Instance.Prewarm(prefab, 1);
+            }
+        }
+    }
+
+    private int CountLivingStoryAxeEnemies()
+    {
+        int count = 0;
+        foreach (VillagerController enemy in trackedStoryAxeEnemies)
+        {
+            if (enemy != null && !enemy.IsDead)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    // 先决定位次，专用敌人不消耗普通村民的外观轮换。
+    private GameObject ResolveStoryPatrolPrefab(int index, int total)
+    {
+        GameObject selected = SelectStoryPatrolPrefab(index, total, storyPitchforkPrefab, storyAxePrefab, null);
+        if (selected != null)
+        {
+            return selected;
+        }
+        return GetNextGanadoPrefab();
+    }
+
+    private GameObject ResolveStoryReinforcementPrefab()
+    {
+        int livingAxeCount = CountLivingStoryAxeEnemies();
+        GameObject selected = SelectStoryReinforcementPrefab(storyReinforcementSelectionIndex, livingAxeCount,
+            storyPitchforkPrefab, storyAxePrefab, null);
+        if (selected != null)
+        {
+            return selected;
+        }
+        return GetNextGanadoPrefab();
+    }
+
+    internal static GameObject SelectStoryPatrolPrefab(int index, int total, GameObject pitchforkPrefab, GameObject axePrefab, GameObject fallbackPrefab)
+    {
+        if (total < 2)
+        {
+            return fallbackPrefab;
+        }
+
+        int pitchforkIndex = 2;
+        if (total <= pitchforkIndex)
+        {
+            pitchforkIndex = 0;
+        }
+
+        int axeIndex = 5;
+        if (axeIndex >= total)
+        {
+            axeIndex = total - 1;
+        }
+
+        if (axeIndex == pitchforkIndex)
+        {
+            axeIndex = total - 1;
+        }
+
+        if (index == pitchforkIndex && pitchforkPrefab != null)
+        {
+            return pitchforkPrefab;
+        }
+
+        if (index == axeIndex && axePrefab != null)
+        {
+            return axePrefab;
+        }
+
+        return fallbackPrefab;
+    }
+
+    internal static GameObject SelectStoryReinforcementPrefab(int selectionIndex, int livingAxeCount, GameObject pitchforkPrefab, GameObject axePrefab, GameObject fallbackPrefab)
+    {
+        int cycleIndex = selectionIndex % 10;
+        if (cycleIndex < 0)
+        {
+            cycleIndex += 10;
+        }
+
+        bool pitchforkSlot = cycleIndex == 0 || cycleIndex == 1;
+        bool axeSlot = cycleIndex == 2 || cycleIndex == 3;
+        if (pitchforkSlot && pitchforkPrefab != null)
+        {
+            return pitchforkPrefab;
+        }
+
+        if (axeSlot)
+        {
+            if (livingAxeCount < 2 && axePrefab != null)
+            {
+                return axePrefab;
+            }
+
+            if (pitchforkPrefab != null)
+            {
+                return pitchforkPrefab;
+            }
+        }
+
+        return fallbackPrefab;
     }
 
     private void ReturnOrDestroyEnemy(VillagerController enemy)
@@ -989,6 +1324,7 @@ public partial class ChapterOneMissionManager : Singleton<ChapterOneMissionManag
         }
 
         enemy.Died -= OnMissionEnemyDied;
+        trackedStoryAxeEnemies.Remove(enemy);
         bool returnedToPool = false;
         if (GameObjectPoolManager.HasInstance && enemy.GetComponent<PooledObject>() != null)
         {

@@ -18,7 +18,8 @@ public enum WeaponActionType
     /// <summary>小刀拔出</summary>
     KnifeTake = 4,
     /// <summary>小刀收回</summary>
-    KnifeHide = 5
+    KnifeHide = 5,
+    Throw = 6
 }
 
 /// <summary>

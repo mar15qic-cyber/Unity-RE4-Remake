@@ -216,9 +216,12 @@ public class LeonLocomotion : MonoBehaviour
         bool isKnifeAttack = combat != null && combat.IsKnifeAttackActive;
         bool isCrouching = controller.IsCrouching;
         // 原地举枪继续使用持枪待机的骨盆和脊椎。方向输入仍交给瞄准步态。
+        // 新长枪抬枪和射击的首尾帧可能早于上身姿态取得控制，静止时保持基础步相。
+        bool longGunAim = controller.currentWeapon is WeaponType.RiotGun or WeaponType.Stingray
+            && driver != null && driver.SupportsNativeW870Aim;
         bool keepNativeAimIdle = driver != null && !driver.IsNativeGaitMoving && input.sqrMagnitude <= 0.0025f
             && (driver.NativeCqbrOwnsAimArms && driver.IsNativeCqbrCarrying
-                || driver.NativeW870OwnsAimArms && driver.IsNativeW870Carrying
+                || (driver.NativeW870OwnsAimArms || longGunAim) && driver.IsNativeW870Carrying
                 || driver.NativePistolOwnsAimArms && driver.IsNativePistolCarrying);
         bool injured = controller.IsInjured;
         // 松开格挡时先恢复持刀基础层，收势直接淡入真实待机或当前步态。
@@ -429,7 +432,7 @@ public class LeonLocomotion : MonoBehaviour
                     baseSpeed = runFwd;
                 }
 
-                desiredPickupSpeed = baseSpeed * Mathf.Clamp01(paceInput);
+                desiredPickupSpeed = baseSpeed * DamageResolutionModule.ActiveMoveSpeedMultiplier * Mathf.Clamp01(paceInput);
             }
 
             float pickupSpeedFloor = 0f;
@@ -505,6 +508,7 @@ public class LeonLocomotion : MonoBehaviour
             loopSpeed = ComputeDirectionalSpeed(localMove, walkFwd, walkBwd, strafeLeft, strafeRight) * combat.knifeModule.MovementRatio;
         }
 
+        loopSpeed *= DamageResolutionModule.ActiveMoveSpeedMultiplier;
         float targetSpeed = inputMag * loopSpeed;
         Vector3 velocityDirection = moveDir;
         float finalSpeed;

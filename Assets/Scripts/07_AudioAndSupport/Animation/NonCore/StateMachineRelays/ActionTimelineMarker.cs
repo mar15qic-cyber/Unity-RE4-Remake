@@ -50,7 +50,8 @@ public enum WeaponActionTimelineMarkerKind
     StageAdvance = 9,
     ReloadFireInterruptLock = 10,
     ReloadFireInterruptUnlock = 11,
-    ReloadEmptyFireReady = 12
+    ReloadEmptyFireReady = 12,
+    ThrowableRelease = 13
 }
 
 /// <summary>

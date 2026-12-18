@@ -18,6 +18,8 @@ public sealed class MissionSpawnExecutor
     /// <summary>下一次村民敌人预制件索引。</summary>
     private int nextGanadoPrefabIndex;
     private int nextReinforcementSite;
+    private Vector3 lastVillageApproach;
+    private int nextMercenaryPatrolIndex;
     private Transform entranceReserve;
     private readonly Transform spawnParent;
     private readonly HitQueryBuffer visibilityQueries = new HitQueryBuffer();
@@ -312,6 +314,10 @@ public sealed class MissionSpawnExecutor
         }
 
         var sites = configuration.waveConfiguration.VillageReinforcementSites;
+        int chosen = -1;
+        Vector3 spawn = default;
+        Quaternion facing = Quaternion.identity;
+        float best = float.NegativeInfinity;
         for (int index = 0; index < sites.Length; index++)
         {
             int siteIndex = (nextReinforcementSite + index) % sites.Length;
@@ -323,10 +329,22 @@ public sealed class MissionSpawnExecutor
                 continue;
             }
 
-            nextReinforcementSite = (siteIndex + 1) % sites.Length;
-            return CreateEnemy(prefab, position, rotation, null, true);
+            Vector3 approach = Vector3.ProjectOnPlane(position - player.transform.position, Vector3.up);
+            float score = -Vector3.Dot(approach.normalized, lastVillageApproach) - .025f * approach.magnitude - .07f * index;
+            if (score > best)
+            {
+                best = score;
+                chosen = siteIndex;
+                spawn = position;
+                facing = rotation;
+            }
         }
-
+        if (chosen >= 0)
+        {
+            lastVillageApproach = Vector3.ProjectOnPlane(spawn - player.transform.position, Vector3.up).normalized;
+            nextReinforcementSite = (chosen + 1) % sites.Length;
+            return CreateEnemy(prefab, spawn, facing, null, true);
+        }
         return null;
     }
 
@@ -485,6 +503,21 @@ public sealed class MissionSpawnExecutor
         return true;
     }
 
+    internal VillagerController GenerateWhitebox(GameObject prefab, Vector3 position, Quaternion facing)
+    {
+        if (prefab == null || configuration.gameObject.scene.path != "Assets/Scenes/EnemyCombatWhitebox.unity" ||
+            AstarPath.active == null)
+        {
+            return null;
+        }
+        var node = AstarPath.active.GetNearest(position, NearestNodeConstraint.Walkable);
+        if (node.node == null || Vector3.Distance(position, node.position) > .7f)
+        {
+            return null;
+        }
+        return CreateEnemy(prefab, node.position, facing);
+    }
+
     public VillagerController Generate(GameObject prefab, bool usePool = false)
     {
         if (prefab == null)
@@ -499,6 +532,107 @@ public sealed class MissionSpawnExecutor
         }
 
         return CreateEnemy(prefab, position, rotation, null, usePool);
+    }
+
+    /// <summary>佣兵模式专用生成：优先复用村庄增援点与巡逻岗位，避免退回失效的旧任务点。</summary>
+    internal VillagerController GenerateMercenary(GameObject prefab)
+    {
+        if (prefab == null)
+        {
+            Debug.LogError("[佣兵模式] 敌人预制件为空，本次刷新已延后。", configuration);
+            return null;
+        }
+
+        if (configuration == null || configuration.waveConfiguration == null)
+        {
+            return Generate(prefab, false);
+        }
+
+        Camera camera = null;
+        if (player != null)
+        {
+            camera = player.playerCamera;
+        }
+
+        bool hasCamera = camera != null && camera.isActiveAndEnabled;
+        var sites = configuration.waveConfiguration.VillageReinforcementSites;
+        if (sites != null && sites.Length > 0)
+        {
+            // 第一轮：优先在玩家视线之外的村庄增援点生成。
+            for (int index = 0; index < sites.Length; index++)
+            {
+                int siteIndex = (nextReinforcementSite + index) % sites.Length;
+                var site = sites[siteIndex];
+                if (player != null && site.excludedPlayerArea.Contains(player.transform.position))
+                {
+                    continue;
+                }
+
+                Vector3 position;
+                Quaternion rotation;
+                if (!TryResolveVillagePosition(prefab, site.position, out position, out rotation))
+                {
+                    continue;
+                }
+
+                if (hasCamera && IsVisibleFromCamera(camera, position, prefab))
+                {
+                    continue;
+                }
+
+                nextReinforcementSite = (siteIndex + 1) % sites.Length;
+                return CreateEnemy(prefab, position, rotation, null, false);
+            }
+
+            // 第二轮：放宽视角遮挡并在增援点周围尝试偏移位。
+            for (int index = 0; index < sites.Length; index++)
+            {
+                int siteIndex = (nextReinforcementSite + index) % sites.Length;
+                var site = sites[siteIndex];
+                if (player != null && site.excludedPlayerArea.Contains(player.transform.position))
+                {
+                    continue;
+                }
+
+                for (int offsetIndex = 0; offsetIndex < SpawnOffsets.Length; offsetIndex++)
+                {
+                    Vector3 position;
+                    Quaternion rotation;
+                    if (!TryResolveVillagePosition(prefab, site.position + SpawnOffsets[offsetIndex], out position, out rotation))
+                    {
+                        continue;
+                    }
+
+                    nextReinforcementSite = (siteIndex + 1) % sites.Length;
+                    return CreateEnemy(prefab, position, rotation, null, false);
+                }
+            }
+        }
+
+        // 第三轮：回退到村庄开场巡逻岗位及周围偏移位。
+        int patrolCount = configuration.waveConfiguration.VillagePatrolCount;
+        if (patrolCount > 0)
+        {
+            for (int index = 0; index < patrolCount; index++)
+            {
+                int postIndex = (nextMercenaryPatrolIndex + index) % patrolCount;
+                ChapterWaveConfiguration.VillagePatrolPost post = configuration.waveConfiguration.GetVillagePatrolPost(postIndex);
+                for (int offsetIndex = 0; offsetIndex < SpawnOffsets.Length; offsetIndex++)
+                {
+                    Vector3 position;
+                    Quaternion rotation;
+                    if (!TryResolveVillagePosition(prefab, post.spawnPosition + SpawnOffsets[offsetIndex], out position, out rotation))
+                    {
+                        continue;
+                    }
+
+                    nextMercenaryPatrolIndex = (postIndex + 1) % patrolCount;
+                    return CreateEnemy(prefab, position, rotation, null, false);
+                }
+            }
+        }
+
+        return null;
     }
 
     private VillagerController CreateEnemy(GameObject prefab, Vector3 position, Quaternion rotation, GameObject instance = null, bool usePool = false)

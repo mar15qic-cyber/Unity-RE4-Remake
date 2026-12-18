@@ -2,27 +2,28 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using UnityEngine;
 
-/// <summary>每扇门独立持有双向队列和穿门方向锁，保留首次按距离插入的原规则。</summary>
+/// <summary>每扇门独立持有双向队列和穿门方向锁，统一调度村民与挂载 EnemyDoorwayTraversal 的敌人。</summary>
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Assembly-CSharp", "门洞通行占用")]
 internal sealed class DoorwayTraversalOccupancy
 {
     private readonly DoorController door;
-    private readonly List<VillagerController> positiveDirection = new();
-    private readonly List<VillagerController> reverse = new();
-    private readonly ReadOnlyCollection<VillagerController> positiveDirectionView;
-    private readonly ReadOnlyCollection<VillagerController> reverseView;
+    private readonly List<IDoorwayTraversalParticipant> positiveDirection = new();
+    private readonly List<IDoorwayTraversalParticipant> reverse = new();
+    private readonly ReadOnlyCollection<IDoorwayTraversalParticipant> positiveDirectionView;
+    private readonly ReadOnlyCollection<IDoorwayTraversalParticipant> reverseView;
     private int occupancyDirection;
     private readonly GameArchitecture.TraversalTokenRegistry lease = new GameArchitecture.TraversalTokenRegistry();
-    private readonly Dictionary<VillagerController, GameArchitecture.TraversalToken> memberToken = new();
+    private readonly Dictionary<IDoorwayTraversalParticipant, GameArchitecture.TraversalToken> memberToken = new();
+
     internal void OpenRelease()
     {
         ClearValue();
         lease.OpenRelease(door.GetInstanceID());
     }
 
-    internal GameArchitecture.TraversalToken QueryToken(VillagerController character)
+    internal GameArchitecture.TraversalToken QueryToken(IDoorwayTraversalParticipant participant)
     {
-        if (memberToken.TryGetValue(character, out var /* 凭证。 */ token))
+        if (participant != null && memberToken.TryGetValue(participant, out var token))
         {
             return token;
         }
@@ -33,6 +34,7 @@ internal sealed class DoorwayTraversalOccupancy
     }
 
     internal bool TraversalValid(GameArchitecture.TraversalToken token) => lease.Valid(token);
+
     internal bool ReleaseTraversal(GameArchitecture.TraversalToken token, GameArchitecture.ReleaseReason reason)
     {
         if (!lease.Valid(token))
@@ -40,7 +42,7 @@ internal sealed class DoorwayTraversalOccupancy
             return false;
         }
 
-        VillagerController target = null;
+        IDoorwayTraversalParticipant target = null;
         foreach (var item in memberToken)
         {
             if (item.Value.Action == token.Action && item.Value.OccupancyId == token.OccupancyId)
@@ -59,14 +61,17 @@ internal sealed class DoorwayTraversalOccupancy
         return true;
     }
 
-    private void ReleaseLease(VillagerController character)
+    private void ReleaseLease(IDoorwayTraversalParticipant participant)
     {
-        if (memberToken.TryGetValue(character, out var /* 凭证。 */ token))
+        if (participant != null && memberToken.TryGetValue(participant, out var token))
         {
             lease.Release(token, GameArchitecture.ReleaseReason.Cancel);
         }
 
-        memberToken.Remove(character);
+        if (participant != null)
+        {
+            memberToken.Remove(participant);
+        }
     }
 
     internal DoorwayTraversalOccupancy(DoorController door)
@@ -76,7 +81,7 @@ internal sealed class DoorwayTraversalOccupancy
         reverseView = reverse.AsReadOnly();
     }
 
-    internal ReadOnlyCollection<VillagerController> ReadQueue(int direction)
+    internal ReadOnlyCollection<IDoorwayTraversalParticipant> ReadQueue(int direction)
     {
         if (direction >= 0)
         {
@@ -88,7 +93,7 @@ internal sealed class DoorwayTraversalOccupancy
         }
     }
 
-    private List<VillagerController> Queue(int direction)
+    private List<IDoorwayTraversalParticipant> Queue(int direction)
     {
         if (direction >= 0)
         {
@@ -100,39 +105,41 @@ internal sealed class DoorwayTraversalOccupancy
         }
     }
 
-    internal ReadOnlyCollection<VillagerController> Register(VillagerController character, int direction)
+    internal ReadOnlyCollection<IDoorwayTraversalParticipant> Register(IDoorwayTraversalParticipant participant, int direction)
     {
         CleanupInvalidate();
         var wait = Queue(direction);
-        if (!wait.Contains(character))
+        if (participant != null && participant.ParticipantTransform != null && !wait.Contains(participant))
         {
-            float distance = HorizontalDistance(character.transform.position, door.PassageCenter);
+            float distance = HorizontalDistance(participant.ParticipantTransform.position, door.PassageCenter);
             int positionValue = wait.Count;
             for (int i = 0; i < wait.Count; i++)
             {
-                if (wait[i] != null && distance < HorizontalDistance(wait[i].transform.position, door.PassageCenter))
+                if (wait[i] != null && wait[i].ParticipantTransform != null && distance < HorizontalDistance(wait[i].ParticipantTransform.position, door.PassageCenter))
                 {
                     positionValue = i;
                     break;
                 }
             }
 
-            wait.Insert(positionValue, character);
+            wait.Insert(positionValue, participant);
         }
 
         return ReadQueue(direction);
     }
 
-    internal bool TryPromoteForwardBlocker(VillagerController character, VillagerController blocker, int direction)
+    internal bool TryPromoteForwardBlocker(IDoorwayTraversalParticipant participant, IDoorwayTraversalParticipant blocker, int direction)
     {
         var wait = Queue(direction);
-        if (wait.Count < 2 || wait[0] != character || blocker == null || blocker == character || !wait.Contains(blocker) || blocker.DoorwayTraverseMiddle || blocker.CurrentDoorway != door || blocker.DoorwaySourceSide != direction)
+        if (wait.Count < 2 || !ReferenceEquals(wait[0], participant) || blocker == null || ReferenceEquals(blocker, participant) ||
+            participant.ParticipantTransform == null || blocker.ParticipantTransform == null ||
+            !wait.Contains(blocker) || blocker.IsCrossingDoorway || blocker.CurrentDoorway != door || blocker.DoorwaySourceSide != direction)
         {
             return false;
         }
 
-        float selfDepth = Vector3.Dot(character.transform.position - door.PassageCenter, door.PassageNormal) * direction;
-        float blockerDepth = Vector3.Dot(blocker.transform.position - door.PassageCenter, door.PassageNormal) * direction;
+        float selfDepth = Vector3.Dot(participant.ParticipantTransform.position - door.PassageCenter, door.PassageNormal) * direction;
+        float blockerDepth = Vector3.Dot(blocker.ParticipantTransform.position - door.PassageCenter, door.PassageNormal) * direction;
         if (blockerDepth < -0.08f || blockerDepth + 0.1f >= selfDepth)
         {
             return false;
@@ -143,17 +150,17 @@ internal sealed class DoorwayTraversalOccupancy
         return true;
     }
 
-    internal void QueueFirstYieldRow(VillagerController character, int direction)
+    internal void QueueFirstYieldRow(IDoorwayTraversalParticipant participant, int direction)
     {
         CleanupInvalidate();
         var wait = Queue(direction);
-        if (wait.Count <= 1 || wait[0] != character)
+        if (wait.Count <= 1 || !ReferenceEquals(wait[0], participant))
         {
             return;
         }
 
         wait.RemoveAt(0);
-        wait.Add(character);
+        wait.Add(participant);
     }
 
     internal bool DirectionAvailable(int direction)
@@ -164,27 +171,27 @@ internal sealed class DoorwayTraversalOccupancy
 
     internal GameArchitecture.ObjectIdentity TraversalIdentity => lease.Identity;
 
-    internal GameArchitecture.TraversalRequestResult RequestTraversal(VillagerController character, int direction, GameArchitecture.RequestContext request)
+    internal GameArchitecture.TraversalRequestResult RequestTraversal(IDoorwayTraversalParticipant participant, int direction, GameArchitecture.RequestContext request)
     {
-        if (character == null || character.actionCoordinator == null || door == null || !door.isActiveAndEnabled)
+        if (participant == null || participant.ParticipantTransform == null || !participant.CurrentActionHandle.Valid || door == null || !door.isActiveAndEnabled)
         {
             return GameArchitecture.TraversalRequestResult.Reject(GameArchitecture.RejectionReason.ObjectHasInvalidate);
         }
 
-        if (character.IsDead)
+        if (participant.IsTraversalParticipantDead)
         {
             return GameArchitecture.TraversalRequestResult.Reject(GameArchitecture.RejectionReason.HasDeath);
         }
 
-        var reason = lease.ValidateRequest(request, character.actionCoordinator.CurrentHandle);
+        var reason = lease.ValidateRequest(request, participant.CurrentActionHandle);
         if (reason != GameArchitecture.RejectionReason.None)
         {
             return GameArchitecture.TraversalRequestResult.Reject(reason);
         }
 
-        if (TryOccupancyCore(character, direction))
+        if (TryOccupancyCore(participant, direction))
         {
-            return GameArchitecture.TraversalRequestResult.Accept(QueryToken(character));
+            return GameArchitecture.TraversalRequestResult.Accept(QueryToken(participant));
         }
         else
         {
@@ -192,22 +199,22 @@ internal sealed class DoorwayTraversalOccupancy
         }
     }
 
-    internal bool TryOccupancy(VillagerController character, int direction)
+    internal bool TryOccupancy(IDoorwayTraversalParticipant participant, int direction)
     {
         global::GameArchitecture.ActionHandle action;
-        if (character != null && character.actionCoordinator != null)
+        if (participant != null)
         {
-            action = character.actionCoordinator.CurrentHandle;
+            action = participant.CurrentActionHandle;
         }
         else
         {
             action = default;
         }
 
-        return RequestTraversal(character, direction, new GameArchitecture.RequestContext("门洞兼容入口", action.Object, TraversalIdentity, action.Id)).HasAccept;
+        return RequestTraversal(participant, direction, new GameArchitecture.RequestContext("门洞兼容入口", action.Object, TraversalIdentity, action.Id)).HasAccept;
     }
 
-    private bool TryOccupancyCore(VillagerController character, int direction)
+    private bool TryOccupancyCore(IDoorwayTraversalParticipant participant, int direction)
     {
         if (!DirectionAvailable(direction))
         {
@@ -215,32 +222,37 @@ internal sealed class DoorwayTraversalOccupancy
         }
 
         var wait = Queue(direction);
-        if (wait.Count == 0 || wait[0] != character)
+        if (wait.Count == 0 || !ReferenceEquals(wait[0], participant))
         {
             return false;
         }
 
-        if (character.actionCoordinator == null || !character.actionCoordinator.CurrentHandle.Valid)
+        if (!participant.CurrentActionHandle.Valid)
         {
             return false;
         }
 
-        var token = lease.Register(character.actionCoordinator.CurrentHandle);
+        var token = lease.Register(participant.CurrentActionHandle);
         if (!token.Valid)
         {
             return false;
         }
 
-        memberToken[character] = token;
+        memberToken[participant] = token;
         occupancyDirection = direction;
         return true;
     }
 
-    internal void Release(VillagerController character)
+    internal void Release(IDoorwayTraversalParticipant participant)
     {
-        positiveDirection.Remove(character);
-        reverse.Remove(character);
-        ReleaseLease(character);
+        if (participant == null)
+        {
+            return;
+        }
+
+        positiveDirection.Remove(participant);
+        reverse.Remove(participant);
+        ReleaseLease(participant);
         CleanupDirection();
     }
 
@@ -274,9 +286,9 @@ internal sealed class DoorwayTraversalOccupancy
             return;
         }
 
-        foreach (var character in Queue(occupancyDirection))
+        foreach (var participant in Queue(occupancyDirection))
         {
-            if (character != null && character.DoorwayTraverseMiddle && Valid(character, occupancyDirection))
+            if (participant != null && participant.IsCrossingDoorway && Valid(participant, occupancyDirection))
             {
                 return;
             }
@@ -285,25 +297,25 @@ internal sealed class DoorwayTraversalOccupancy
         occupancyDirection = 0;
     }
 
-    private bool Valid(VillagerController character, int direction)
+    private bool Valid(IDoorwayTraversalParticipant participant, int direction)
     {
-        if (door == null || character == null || !character.isActiveAndEnabled || !character.IsActive || character.IsDead || character.CurrentDoorway != door || character.DoorwaySourceSide != direction)
+        if (door == null || participant == null || participant.ParticipantTransform == null || !participant.IsTraversalParticipantActive || participant.IsTraversalParticipantDead || participant.CurrentDoorway != door || participant.DoorwaySourceSide != direction)
         {
             return false;
         }
 
-        var route = character.CurrentStairTraversal;
-        if (route != null && route.IsReady && route.entranceDoor == door && direction == VillagerController.ResolveDoor03ExteriorSourceSide(route) && route.IsOnInteriorSide(character.transform.position, 0.16f))
+        var route = participant.CurrentHouseThreeRoute;
+        if (route != null && route.IsReady && route.entranceDoor == door && direction == EnemyDoorwayTraversal.ResolveDoor03ExteriorSourceSide(route) && route.IsOnInteriorSide(participant.ParticipantTransform.position, 0.16f))
         {
             return false;
         }
 
-        if (character.DoorwayTraverseMiddle)
+        if (participant.IsCrossingDoorway)
         {
             return true;
         }
 
-        Vector3 offset = character.transform.position - door.PassageCenter;
+        Vector3 offset = participant.ParticipantTransform.position - door.PassageCenter;
         offset.y = 0f;
         return Vector3.Dot(offset, door.PassageNormal) * direction >= -0.2f;
     }

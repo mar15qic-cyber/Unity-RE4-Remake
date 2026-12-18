@@ -1,0 +1,59 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: PumpRunGrass
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 8f3ac6e7ee729d944ad8a00f2221229f, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: f2c7a4c82932857418ae9309671b4f41, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 9995b11fc08dbaa48b0dd2cdc9d00c7d, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: c1b5880def8a475499d12c7ad25a67b4, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 05ed92e7caa17634aaa8d67141b4379f, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 40c553693b0762e4dac4c7213f9df240, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 8c52c2fb4f4998c4ca185f223bb46bbe, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: d74d47b4f1ee1c847aabf41a7cf0e0fb, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.46
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

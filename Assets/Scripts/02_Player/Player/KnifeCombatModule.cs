@@ -51,11 +51,25 @@ public sealed class KnifeIncomingAttackContext
     public bool hasPlayerFacingAtContact;
     public float segmentBegin, segmentEnd, animationTime;
     public string contactEvidence;
+    internal bool movingWhip;
     internal EnemyStandingImpact standingImpact;
+    internal ObjectIdentity sourceIdentity;
     public bool Valid => attacker != null && attacker.gameObject.activeInHierarchy && !attacker.IsDead
+        && attacker.actionCoordinator != null && sourceIdentity.Valid && attacker.actionCoordinator.Identity == sourceIdentity
         && attacker.combatModule != null && attacker.combatModule.isActiveAndEnabled
-        && attacker.combatModule.KnifeIncomingAttackId == attackId && !attacker.combatModule.ReadAttackFinished
-        && (attacker.CurrentState == VillagerState.Attack || attacker.CurrentState == VillagerState.CrawlAttack);
+        && attacker.combatModule.KnifeIncomingAttackId == attackId
+        && IsContactStateValid();
+
+    private bool IsContactStateValid()
+    {
+        if (movingWhip)
+        {
+            return attacker.CurrentState == VillagerState.Chase && attacker.IsPhaseFourPlagaActive
+                && !attacker.HasActiveJaws && !attacker.IsQTEControlled;
+        }
+        return !attacker.combatModule.ReadAttackFinished
+            && (attacker.CurrentState == VillagerState.Attack || attacker.CurrentState == VillagerState.CrawlAttack);
+    }
 }
 
 [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Assembly-CSharp", "小刀近战命中通知")]
@@ -121,7 +135,7 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
     public KnifeCombatConfiguration configuration;
     [UnityEngine.Serialization.FormerlySerializedAs("记录诊断")]
     [UnityEngine.InspectorName("记录诊断")]
-    public bool recordDiagnostics = true;
+    public bool recordDiagnostics;
     private KnifeCombatRules rules;
     private int transactionIdValue = -1;
     private GridItem transactionKnife;
@@ -155,7 +169,10 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
     private readonly Dictionary<int, KnifeIncomingAttackContext> promptCandidate = new Dictionary<int, KnifeIncomingAttackContext>();
     private (KnifeParryPromptKind kind, int enemyId, long attackId, int segment) lastParryPrompt;
     private readonly HashSet<(long, int)> hitTargets = new HashSet<(long, int)>();
-    private readonly HashSet<(int, long, int)> resolvedIncomingAttack = new HashSet<(int, long, int)>();
+    private readonly HashSet<(ObjectIdentity, long, int)> resolvedIncomingAttack = new();
+    private readonly Queue<(ObjectIdentity, long, int)> contactOrder = new();
+    private readonly Dictionary<(ObjectIdentity, long, int), double> contactForecasts = new();
+    private readonly List<AnimatorClipInfo> diagnosticClips = new();
     private readonly Queue<string> log = new Queue<string>();
     private readonly List<ContactCandidate> contactList = new List<ContactCandidate>();
     [UnityEngine.Scripting.APIUpdating.MovedFrom(true, "", "Assembly-CSharp", "小刀战斗模块+输入记录")]
@@ -199,6 +216,22 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
     public bool IsAttack => Active && rules.IsAttack;
     public bool IsHitStop => Time.timeAsDouble < hitStopEnd;
     public bool GuardHold => Ready && rules.GuardHeld;
+    // 仅在当前近战完美反应内保留敌人动作，投射物弹反不授予远处体术。
+    internal ActionHandle PerfectParryTargetAction { get; private set; }
+    private ActionHandle secondParryTarget;
+    private VillagerController firstParryEnemy;
+    private Vector3 firstParryDirection;
+    private double firstParryAt;
+    private KnifeParryOutcome sharedOutcome;
+    private bool perfectRecovery;
+    internal bool ProtectPerfectRecovery => perfectRecovery && Active && !rules.CanHandoff &&
+        KnifeCombatRules.IsReaction(rules.CurrentAction);
+
+    internal bool MatchesPerfectTarget(ActionHandle action)
+    {
+        return action.Valid && (action == PerfectParryTargetAction || action == secondParryTarget);
+    }
+
     internal bool IsHoldingGuardPose => IsGuardAiming && CurrentAction is (KnifeAction.EnterGuard or KnifeAction.HoldGuard);
     internal float GuardViewPitch { get; private set; }
     internal float GuardTurnDelta { get; private set; }
@@ -471,7 +504,10 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
         Interrupt(false);
         incomingAttackQueue.Clear();
         promptCandidate.Clear();
+        movingWhipProtectedUntil = 0;
         resolvedIncomingAttack.Clear();
+        contactOrder.Clear();
+        contactForecasts.Clear();
         previousFrameKnifeInstance = 0;
         if (bound && coordinator != null)
         {
@@ -795,6 +831,10 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
 
     private void ActionSwitch(KnifeAction action, long instance, double offset)
     {
+        PerfectParryTargetAction = default;
+        secondParryTarget = default;
+        firstParryEnemy = null;
+        perfectRecovery = false;
         if (action != KnifeAction.HoldGuard)
         {
             guardEntryTurning = false;
@@ -1068,6 +1108,15 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
         if (optionalValue21 != null)
         {
             promptCandidate[incomingAttack.attacker.GetInstanceID()] = incomingAttack;
+            if (recordDiagnostics)
+            {
+                if (contactForecasts.Count >= 512)
+                {
+                    contactForecasts.Clear();
+                }
+                var key = (incomingAttack.sourceIdentity, incomingAttack.attackId, incomingAttack.attackSegment);
+                contactForecasts[key] = incomingAttack.expectedContactTime;
+            }
         }
     }
 
@@ -1146,7 +1195,7 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
                 double lead = candidate.expectedContactTime - now;
                 bool isUpcoming = lead > 0 && lead <= rules.TapWindow + .000001;
                 if (!isUpcoming || !candidate.Valid || !candidate.canParry || !IsFront(candidate)
-                    || resolvedIncomingAttack.Contains((entry.Key, candidate.attackId, candidate.attackSegment)))
+                    || resolvedIncomingAttack.Contains((candidate.sourceIdentity, candidate.attackId, candidate.attackSegment)))
                 {
                     continue;
                 }
@@ -1169,6 +1218,25 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
         {
             incomingAttackQueue.Add(incomingAttack);
         }
+    }
+
+    private static Vector3 IncomingBearing(KnifeIncomingAttackContext attack, Vector3 playerPosition)
+    {
+        if (attack.hasPlayerPositionAtContact)
+        {
+            playerPosition = attack.playerPositionAtContact;
+        }
+        Vector3 origin = attack.attacker.transform.position;
+        if (attack.hasAttackOrigin)
+        {
+            origin = attack.attackOrigin;
+        }
+        Vector3 delta = Vector3.ProjectOnPlane(origin - playerPosition, Vector3.up);
+        if (delta.sqrMagnitude < .0001f)
+        {
+            delta = Vector3.ProjectOnPlane(-attack.direction, Vector3.up);
+        }
+        return delta.normalized;
     }
 
     private bool IsFront(KnifeIncomingAttackContext incomingAttack)
@@ -1201,7 +1269,80 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
         return Vector3.Angle(forward, direction) <= configuration.guardTotalAngle * .5f;
     }
 
-    public void ResolveIncomingContacts()
+        public bool TryParryIncomingProjectile(
+            GameArchitecture.IParryableProjectile projectile,
+            Vector3 incomingOrigin,
+            Vector3 hitPoint,
+            Vector3 velocity)
+        {
+            if (!Ready || Time.timeScale <= 0f || !CanExecute || !ValidKnife || projectile == null || !projectile.CanBeParriedByKnife)
+            {
+                return false;
+            }
+
+            Vector3 dir = incomingOrigin - transform.position;
+            dir.y = 0f;
+            if (dir.sqrMagnitude < 0.0001f)
+            {
+                dir = -velocity;
+                dir.y = 0f;
+            }
+
+            bool isFront = true;
+            if (dir.sqrMagnitude >= 0.0001f)
+            {
+                isFront = Vector3.Angle(transform.forward, dir) <= configuration.guardTotalAngle * 0.5f;
+            }
+
+            KnifeParryOutcome outcome = rules.ResolutionParry(Time.timeAsDouble, isFront, true);
+            if (outcome == KnifeParryOutcome.Failure)
+            {
+                return false;
+            }
+
+            if (!projectile.TryParryByKnife())
+            {
+                return false;
+            }
+
+            bool perfect = outcome == KnifeParryOutcome.Perfect;
+            rules.ParryReaction(outcome, KnifeIncomingAttackCategory.OutwardDeflection);
+            perfectRecovery = outcome == KnifeParryOutcome.Perfect;
+            CombatEventDispatcher.PublishKnifeParrySucceeded(perfect);
+            CommitCurrentAnimation();
+
+            int cost;
+            if (perfect)
+            {
+                cost = configuration.perfectParryConsumption;
+            }
+            else
+            {
+                cost = configuration.normalParryConsumption;
+            }
+
+            DeductDurability(cost);
+            if (!ValidKnife && rules.GuardHeld)
+            {
+                rules.GuardInput(false, Time.timeAsDouble);
+            }
+
+            PlayProjectileParrySound(projectile, perfect, hitPoint);
+
+            Vector3 sparkDir;
+            if (velocity.sqrMagnitude > 0.0001f)
+            {
+                sparkDir = -velocity.normalized;
+            }
+            else
+            {
+                sparkDir = -transform.forward;
+            }
+            combat.PresentKnifeSparks(hitPoint, sparkDir, perfect);
+            return true;
+        }
+
+        public void ResolveIncomingContacts()
     {
         if (!Ready || Time.timeScale <= 0)
         {
@@ -1301,6 +1442,10 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
         }
     }
 
+    [SerializeField, Min(0f), Tooltip("白盒暂定，限制不同来源自然甩动的连续伤害，不影响主动攻击")]
+    private float movingWhipProtectionSeconds = 0.8f;
+    private double movingWhipProtectedUntil;
+
     internal void ResolveIncomingAttack(KnifeIncomingAttackContext incomingAttack)
     {
         if (!incomingAttack.Valid)
@@ -1308,28 +1453,49 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
             return;
         }
 
-        var key = (incomingAttack.attacker.GetInstanceID(), incomingAttack.attackId, incomingAttack.attackSegment);
+        var key = (incomingAttack.sourceIdentity, incomingAttack.attackId, incomingAttack.attackSegment);
         if (!resolvedIncomingAttack.Add(key))
         {
             return;
         }
 
-        if (promptCandidate.TryGetValue(key.Item1, out KnifeIncomingAttackContext prompt)
-            && prompt.attackId == incomingAttack.attackId && prompt.attackSegment == incomingAttack.attackSegment)
+        contactOrder.Enqueue(key);
+        if (contactOrder.Count > 512)
         {
-            promptCandidate.Remove(key.Item1);
+            resolvedIncomingAttack.Remove(contactOrder.Dequeue());
         }
 
-        if (resolvedIncomingAttack.Count > 512)
+        double forecast = incomingAttack.expectedContactTime;
+        if (contactForecasts.TryGetValue(key, out double lastForecast))
         {
-            resolvedIncomingAttack.Clear();
-            resolvedIncomingAttack.Add(key);
+            forecast = lastForecast;
+            contactForecasts.Remove(key);
+        }
+
+        int attackerId = incomingAttack.attacker.GetInstanceID();
+        if (promptCandidate.TryGetValue(attackerId, out KnifeIncomingAttackContext prompt)
+            && prompt.sourceIdentity == incomingAttack.sourceIdentity
+            && prompt.attackId == incomingAttack.attackId && prompt.attackSegment == incomingAttack.attackSegment)
+        {
+            forecast = prompt.expectedContactTime;
+            promptCandidate.Remove(attackerId);
         }
 
         KnifeParryOutcome result = KnifeParryOutcome.Failure;
         KnifeParryFailure failure = KnifeParryFailure.Unavailable;
         KnifeParryAttemptSnapshot attempt = rules.CurrentAttempt;
-        if (CanExecute && ValidKnife)
+        Vector3 bearing = IncomingBearing(incomingAttack, transform.position);
+        bool share = firstParryEnemy != null && firstParryEnemy != incomingAttack.attacker &&
+            bearing.sqrMagnitude > .5f && CanExecute && !incomingAttack.movingWhip &&
+            KnifeCombatRules.CanShareParry(incomingAttack.contactTime - firstParryAt,
+                Vector3.Angle(firstParryDirection, bearing), IsFront(incomingAttack), incomingAttack.canParry);
+        if (share)
+        {
+            result = sharedOutcome;
+            failure = KnifeParryFailure.None;
+            firstParryEnemy = null;
+        }
+        else if (CanExecute && ValidKnife)
         {
             result = rules.ResolutionParry(incomingAttack.contactTime, IsFront(incomingAttack), incomingAttack.canParry);
             failure = rules.LastParryFailure;
@@ -1338,7 +1504,37 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
 
         if (recordDiagnostics)
         {
-            Record("来袭裁定", result + "；原因=" + failure + "；敌人=" + incomingAttack.attacker.name + "；攻击=" + incomingAttack.attackId + "；段=" + incomingAttack.attackSegment + "；输入序号=" + attempt.sequence + "；按下=" + attempt.pressedAt.ToString("F6") + "；接触=" + incomingAttack.contactTime.ToString("F6") + "；年龄=" + (incomingAttack.contactTime - attempt.pressedAt).ToString("F6") + "；动画秒=" + incomingAttack.animationTime.ToString("F4") + "；依据=" + incomingAttack.contactEvidence);
+            string source = "未通过";
+            if (result != KnifeParryOutcome.Failure)
+            {
+                source = "按下";
+                if (rules.LastParryUsedHeldGuard)
+                {
+                    source = "持续持防";
+                }
+            }
+
+            string expected = "未记录";
+            if (forecast > 0)
+            {
+                expected = forecast.ToString("F6");
+            }
+
+            string age = "无按下";
+            if (attempt.sequence > 0)
+            {
+                age = (incomingAttack.contactTime - attempt.pressedAt).ToString("F6");
+            }
+
+            Record("来袭裁定", result + "；原因=" + failure + "；来源=" + source
+                + "；敌人=" + incomingAttack.attacker.name + "；实例=" + attackerId
+                + "；租用=" + incomingAttack.sourceIdentity.LeaseVersion
+                + "；基础层=" + ReadContactClips(incomingAttack.attacker)
+                + "；攻击=" + incomingAttack.attackId + "；段=" + incomingAttack.attackSegment
+                + "；输入序号=" + attempt.sequence + "；按下=" + attempt.pressedAt.ToString("F6")
+                + "；预计接触=" + expected + "；接触=" + incomingAttack.contactTime.ToString("F6")
+                + "；年龄=" + age + "；结算阶段=" + rules.CurrentAction + "；敌人状态=" + incomingAttack.attacker.CurrentState
+                + "；动画秒=" + incomingAttack.animationTime.ToString("F4") + "；依据=" + incomingAttack.contactEvidence);
         }
         if (ParryResolved != null)
         {
@@ -1347,6 +1543,14 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
 
         if (result == KnifeParryOutcome.Failure)
         {
+            if (incomingAttack.movingWhip)
+            {
+                if (incomingAttack.contactTime < movingWhipProtectedUntil)
+                {
+                    return;
+                }
+                movingWhipProtectedUntil = incomingAttack.contactTime + movingWhipProtectionSeconds;
+            }
             if (incomingAttack.standingImpact.attacker != null && incomingAttack.standingImpact.attacker.IsResolverValid)
             {
                 var impact = incomingAttack.standingImpact;
@@ -1367,9 +1571,34 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
         }
 
         bool perfect = result == KnifeParryOutcome.Perfect;
+        if (share)
+        {
+            incomingAttack.attacker.combatModule.ApplyKnifeParryStagger(perfect);
+            if (perfect && !incomingAttack.attacker.IsPhaseFourPlagaActive &&
+                incomingAttack.attacker.actionCoordinator != null && incomingAttack.attacker.CurrentState == VillagerState.Staggered)
+            {
+                secondParryTarget = incomingAttack.attacker.actionCoordinator.CurrentHandle;
+            }
+            combat.PresentKnifeSparks(incomingAttack.contactPosition, incomingAttack.direction, perfect);
+            return;
+        }
         rules.ParryReaction(result, incomingAttack.category);
+        perfectRecovery = perfect;
+        if (!incomingAttack.movingWhip && bearing.sqrMagnitude > .5f)
+        {
+            firstParryAt = incomingAttack.contactTime;
+            firstParryDirection = bearing;
+            firstParryEnemy = incomingAttack.attacker;
+            sharedOutcome = result;
+        }
+        CombatEventDispatcher.PublishKnifeParrySucceeded(perfect);
         CommitCurrentAnimation();
         incomingAttack.attacker.combatModule.ApplyKnifeParryStagger(perfect);
+        if (perfect && !incomingAttack.attacker.IsPhaseFourPlagaActive && incomingAttack.attacker.actionCoordinator != null
+            && incomingAttack.attacker.CurrentState == VillagerState.Staggered)
+        {
+            PerfectParryTargetAction = incomingAttack.attacker.actionCoordinator.CurrentHandle;
+        }
         int selectedValue22;
         if (perfect)
         {
@@ -1625,15 +1854,44 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
                 return first.distance.CompareTo(second.distance);
             }
         });
-        foreach (var contact in contactList)
-        {
-            var collision = contact.collider;
-            if (collision == null)
+            foreach (var contact in contactList)
             {
-                continue;
-            }
+                var collision = contact.collider;
+                if (collision == null)
+                {
+                    continue;
+                }
 
-            var bodyPart = collision.GetComponent<EnemyHitbox>();
+                GameArchitecture.IParryableProjectile parryable = collision.GetComponentInParent<GameArchitecture.IParryableProjectile>();
+                if (parryable != null && parryable.CanBeParriedByKnife)
+                {
+                    Component projComp = parryable as Component;
+                    int projId;
+                    if (projComp != null)
+                    {
+                        projId = projComp.GetInstanceID();
+                    }
+                    else
+                    {
+                        projId = collision.GetInstanceID();
+                    }
+
+                    if (!hitTargets.Contains((interval.instance, projId)) && parryable.TryParryByKnife())
+                    {
+                        hitTargets.Add((interval.instance, projId));
+                        combat.PresentKnifeSparks(contact.position, -transform.forward, false);
+                        PlayProjectileParrySound(parryable, false, contact.position);
+                        if (latestChargeInstance != interval.instance)
+                        {
+                            latestChargeInstance = interval.instance;
+                            DeductDurability(configuration.attackConsumption);
+                        }
+                    }
+
+                    continue;
+                }
+
+                var bodyPart = collision.GetComponent<EnemyHitbox>();
             global::VillagerController enemy;
             if (bodyPart != null)
             {
@@ -1702,7 +1960,8 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
                 {
                     bloodEffect = ChapterOneEffect.StabBlood;
                 }
-                float damage = weapon.knife.data.baseDamage * InventoryManager.GetKnifeDamageScale(CurrentKnife());
+                float damage = weapon.knife.data.baseDamage * InventoryManager.GetKnifeDamageScale(CurrentKnife()) * DamageResolutionModule.ActiveDamageMultiplier;
+                CombatEventDispatcher.PublishEnemyDamageContext(enemy, 3, 3);
                 DamageResolutionModule.CommitEnemyHit(enemy, hitBodyPart, damage,
                     contact.position, -transform.forward, impact != null, bloodEffect);
                 global::System.Action<global::KnifeMeleeHitNotification> receiverValue37 = CommittedHit;
@@ -1713,7 +1972,21 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
 
                 if (enemy.currentHealth < previousHealth)
                 {
-                    PlayConfiguredSound(impact, configuration.sliceIntoSound, contact.position);
+                    string kind = "Slash";
+                    if (KnifeCombatRules.IsThrust(interval.action))
+                    {
+                        kind = "Stab";
+                    }
+                    bool played = false;
+                    if (enemy.combatModule != null && AudioManager.HasInstance && !enemy.IsPhaseFourPlagaActive)
+                    {
+                        played = AudioManager.Instance.PlayMeleeContact(kind, hitBodyPart == HitboxType.Head,
+                            enemy.combatModule.CurrentImpactGrade(), contact.position);
+                    }
+                    if (!played)
+                    {
+                        PlayConfiguredSound(impact, configuration.sliceIntoSound, contact.position);
+                    }
                 }
                 if (latestChargeInstance != interval.instance)
                 {
@@ -1747,7 +2020,7 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
             else if (caseValue != null)
             {
                 hitTargets.Add((interval.instance, targetId));
-                float damage = weapon.knife.data.baseDamage * InventoryManager.GetKnifeDamageScale(CurrentKnife());
+                float damage = weapon.knife.data.baseDamage * InventoryManager.GetKnifeDamageScale(CurrentKnife()) * DamageResolutionModule.ActiveDamageMultiplier;
                 caseValue.TakeDamage(damage, contact.position);
                 if (!caseValue.IsBroken)
                 {
@@ -1861,6 +2134,26 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
         return configuration.slashBodyImpactEvent;
     }
 
+    private void PlayProjectileParrySound(GameArchitecture.IParryableProjectile projectile, bool perfect, Vector3 point)
+    {
+        AudioClip repel = projectile.SelectParrySound();
+        if (repel != null)
+        {
+            PlaySound(repel, point);
+            return;
+        }
+
+        // 没有专属事件的其他投射物保留原有配置。
+        if (perfect)
+        {
+            PlayConfiguredSound(configuration.perfectParryEvent, configuration.perfectParrySound, point);
+        }
+        else
+        {
+            PlayConfiguredSound(configuration.normalParryEvent, configuration.normalParrySound, point);
+        }
+    }
+
     private static void PlayConfiguredSound(AudioEventData sound, AudioClip fallback, Vector3 position)
     {
         if (sound != null && AudioManager.Instance != null)
@@ -1883,6 +2176,49 @@ public sealed partial class KnifeCombatModule : MonoBehaviour
                 receiverValue38.PlaySFX3D(sound, position);
             }
         }
+    }
+
+    private string ReadContactClips(VillagerController enemy)
+    {
+        if (!enemy.TryGetComponent<Animator>(out var animator) || !animator.isInitialized
+            || animator.runtimeAnimatorController == null)
+        {
+            return "不可读";
+        }
+
+        string result = animator.runtimeAnimatorController.name;
+        animator.GetCurrentAnimatorClipInfo(0, diagnosticClips);
+        foreach (var clip in diagnosticClips)
+        {
+            result += $" 当前={clip.clip.name}@{clip.weight:F3}";
+        }
+        if (animator.IsInTransition(0))
+        {
+            animator.GetNextAnimatorClipInfo(0, diagnosticClips);
+            foreach (var clip in diagnosticClips)
+            {
+                result += $" 转入={clip.clip.name}@{clip.weight:F3}";
+            }
+        }
+        return result;
+    }
+
+    internal void RecordMiss(VillagerController enemy, long attack, int segment, string clip, float time)
+    {
+        if (!recordDiagnostics || enemy == null || enemy.actionCoordinator == null)
+        {
+            return;
+        }
+
+        ObjectIdentity identity = enemy.actionCoordinator.Identity;
+        var key = (identity, attack, segment);
+        string expected = "未预测";
+        if (contactForecasts.TryGetValue(key, out double forecast))
+        {
+            expected = forecast.ToString("F6");
+            contactForecasts.Remove(key);
+        }
+        Record("未接触玩家", $"敌人={enemy.name}；实例={enemy.GetInstanceID()}；租用={identity.LeaseVersion}；攻击={attack}；段={segment}；片段={clip}；动画秒={time:F4}；预计接触={expected}；阶段={CurrentAction}");
     }
 
     private void Record(string category, string content)

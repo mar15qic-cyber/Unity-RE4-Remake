@@ -18,6 +18,15 @@ public partial class EnemyAIManager
     private sealed class EnemyTactics
     {
         public bool released;
+        public float routeUntil;
+        public Vector3 routeAnchor;
+        public Vector3 routeTarget;
+        public bool openApproach;
+        public int lane;
+        public float noticedAt = -1f;
+        public float nextCooperation;
+        public float flankUntil;
+        public float failedCooperationUntil;
         public float waitingSince;
         public float nextAttackCandidateTime;
         public float nextRouteCheck;
@@ -47,6 +56,9 @@ public partial class EnemyAIManager
 
     private void ResetTacticalCombat()
     {
+        rangedOwners.Clear();
+        nextRangedAt = 0f;
+        pressureSelectionPool.Clear();
         nextEngagementBatch = Time.time;
         releasedFirstEngagement = false;
         activeVillageInvestigator = null;
@@ -141,7 +153,209 @@ public partial class EnemyAIManager
     private void SelectAttackApproach()
     {
         SelectRearPursuer();
+        UpdateOpenApproaches();
         SelectAttackCandidate();
+    }
+
+    [Header("平地追击与模式倾向")]
+    [Range(.5f, 2f)] public float mercenaryPressure = 1.15f;
+    [Range(.5f, 2f)] public float mercenarySpread = .85f;
+    [Range(.5f, 2f)] public float mercenaryCooperation = .7f;
+    [Range(.5f, 2f)] public float mercenaryIntercept = .75f;
+    [Range(.5f, 2f)] public float mercenaryDensity = 1.15f;
+
+    private void UpdateOpenApproaches()
+    {
+        var player = PlayerTarget;
+        if (player == null || !IsCombatUnlocked)
+        {
+            return;
+        }
+        Vector3 anchor = player.transform.position;
+        bool flanking = false;
+        foreach (var actor in pressureSelectionPool)
+        {
+            if (tactics[actor].flankUntil > Time.time)
+            {
+                flanking = true;
+                break;
+            }
+        }
+        foreach (var actor in pressureSelectionPool)
+        {
+            var state = tactics[actor];
+            bool exposed = player.currentState == LeonState.Reloading || player.currentState == LeonState.Traversing;
+            if (!exposed || actor.perceptionModule == null || !actor.perceptionModule.ReadPlayerVisible)
+            {
+                state.noticedAt = -1f;
+            }
+            else if (state.noticedAt < 0f)
+            {
+                state.noticedAt = Time.time + .18f + .06f * (actor.GetInstanceID() & 3);
+            }
+            if (Time.time < state.routeUntil && HorizontalDistance(anchor, state.routeAnchor) < .85f)
+            {
+                continue;
+            }
+            state.routeUntil = Time.time + .27f;
+            state.routeAnchor = anchor;
+            state.openApproach = false;
+            if (directPressureEnemies.Contains(actor) || actor.CanRunRangedTask() ||
+                actor.NeedsCombatTraversal() || actor.IsNavigationTraversalProtected)
+            {
+                continue;
+            }
+            Vector3 origin = actor.transform.position;
+            var region = HouseThreeRegionNavigation.Current;
+            if (Mathf.Abs(origin.y - anchor.y) > .55f || (region != null &&
+                (region.IsOnSecondFloorOuterPlatform(origin) || region.IsOnSecondFloorOuterPlatform(anchor))))
+            {
+                continue;
+            }
+            Vector3 forward = Vector3.ProjectOnPlane(anchor - origin, Vector3.up);
+            float distance = forward.magnitude;
+            var graph = AstarPath.active;
+            if (distance < .1f || distance > 16f || graph == null || graph.Linecast(origin, anchor))
+            {
+                continue;
+            }
+            state.openApproach = true;
+            state.movement = TacticalMovement.Approach;
+            state.routeTarget = anchor;
+            combatSlots.Remove(actor);
+            forward.Normalize();
+            Vector3 side = Vector3.Cross(Vector3.up, forward);
+            int left = 0;
+            int right = 0;
+            int ahead = 0;
+            float spread = 1f;
+            float density = 1f;
+            float pressure = 1f;
+            float cooperation = 1f;
+            if (actor.IsMercenarySpawn)
+            {
+                spread = mercenarySpread;
+                density = mercenaryDensity;
+                pressure = mercenaryPressure;
+                cooperation = mercenaryCooperation;
+            }
+            foreach (var other in pressureSelectionPool)
+            {
+                if (other == actor)
+                {
+                    continue;
+                }
+                Vector3 delta = other.transform.position - origin;
+                float along = Vector3.Dot(delta, forward);
+                float lateral = Vector3.Dot(delta, side);
+                if (along < -.25f || along >= distance || Mathf.Abs(delta.y) > .7f || Mathf.Abs(lateral) > 3.8f)
+                {
+                    continue;
+                }
+                if (along > .2f && Mathf.Abs(lateral) < 1.4f / density)
+                {
+                    ahead++;
+                }
+                if (lateral < 0f)
+                {
+                    left++;
+                }
+                else
+                {
+                    right++;
+                }
+            }
+            if (state.lane == 0 || Mathf.Abs(left - right) >= 3)
+            {
+                state.lane = 1;
+                if (left < right || (left == right && (actor.GetInstanceID() & 2) == 0))
+                {
+                    state.lane = -1;
+                }
+            }
+            bool opening = state.noticedAt >= 0f && Time.time >= state.noticedAt;
+            if (!flanking && !actor.BlocksUnarmedGrab && distance > 2f && distance < 5f &&
+                Time.time >= state.nextCooperation && Time.time >= nextFrontGrabAllowedTime &&
+                FindRearPartner(actor, player) != null)
+            {
+                state.nextCooperation = Time.time + 5f;
+                if (UnityEngine.Random.value < .35f * cooperation)
+                {
+                    state.flankUntil = Time.time + 2.8f;
+                    flanking = true;
+                }
+            }
+            Vector3 goal;
+            if (Time.time < state.flankUntil && !actor.BlocksUnarmedGrab)
+            {
+                Vector3 rear = -player.transform.forward;
+                float step = Mathf.Min(.85f, 1.7f / distance);
+                Vector3 radial = Vector3.RotateTowards(-forward, rear, step, 0f);
+                goal = anchor + radial * Mathf.Clamp(distance - .7f, 1.15f, 2.1f);
+                if (Vector3.Dot(-forward, rear) > .72f)
+                {
+                    state.flankUntil = 0f;
+                    continue;
+                }
+            }
+            else
+            {
+                float cutIn = (2.25f + .1f * (actor.GetInstanceID() & 3)) * pressure;
+                if (distance <= cutIn || ahead == 0 || (opening && ahead < 2))
+                {
+                    continue;
+                }
+                float width = Mathf.Clamp(distance * .38f, 1.15f, 2.7f) * spread;
+                goal = origin + forward * Mathf.Min(3.8f, distance * .65f) + side * (state.lane * width);
+            }
+            var start = graph.GetNearest(origin, Pathfinding.NearestNodeConstraint.Walkable);
+            if (start.node != null && TryProjectEscapePoint(graph, start.node.Area, goal, out var point) &&
+                HorizontalDistance(point, goal) < .55f && !graph.Linecast(origin, point) && !graph.Linecast(point, anchor))
+            {
+                state.routeTarget = point;
+            }
+        }
+    }
+
+    internal VillagerController FindRearPartner(VillagerController grabber, LeonController player)
+    {
+        if (player == null || grabber == null || !tactics.TryGetValue(grabber, out var state) ||
+            Time.time < state.failedCooperationUntil)
+        {
+            return null;
+        }
+        VillagerController best = null;
+        float score = float.MaxValue;
+        foreach (var actor in enemies)
+        {
+            if (actor == grabber || !IsReservationCandidateValid(actor) || actor.IsQTEControlled ||
+                actor.HasPendingHit || actor.IsNavigationTraversalProtected || actor.CanRunRangedTask() ||
+                actor.CurrentState != VillagerState.Chase || actor.IsPhaseFourPlagaActive ||
+                actor.perceptionModule == null || actor.actionCoordinator == null)
+            {
+                continue;
+            }
+            var saw = actor.ArchitectureReadChainsawBridge;
+            if (saw != null && (!saw.HasStartedChainsaw || saw.InPlaceIntimidationMiddle))
+            {
+                continue;
+            }
+            Vector3 delta = actor.transform.position - player.transform.position;
+            float angle = Vector3.Angle(player.transform.forward, delta);
+            if (angle > 65f || Mathf.Abs(delta.y) > .45f || delta.sqrMagnitude > 16f ||
+                !actor.perceptionModule.HasClearLineToPlayer(false, 4.5f))
+            {
+                continue;
+            }
+            float arrival = Mathf.Max(0f, delta.magnitude - actor.attackStartRange) / EnemyContext.StandingChaseAgentSpeed;
+            float rank = arrival + angle * .006f;
+            if (rank < score && arrival + actor.EstimatedWindup <= player.RearStruggleDuration)
+            {
+                best = actor;
+                score = rank;
+            }
+        }
+        return best;
     }
 
     private readonly List<VillagerController> pressureSelectionPool = new();
@@ -341,6 +555,10 @@ public partial class EnemyAIManager
             return false;
         }
 
+        if (PlayerQteCoordinator != null && PlayerQteCoordinator.IsRearHelper(enemy))
+        {
+            return true;
+        }
         if (EnsureAttackReservation().ContainsAttacker(enemy) || qteReservedEnemy == enemy || directPressureEnemies.Contains(enemy))
         {
             float baseRange = Mathf.Max(enemy.attackStartRange, tacticalView.StandingAttackStartRange);
@@ -448,6 +666,10 @@ public partial class EnemyAIManager
             return false;
         }
 
+        if (tactics[enemy].openApproach)
+        {
+            return false;
+        }
         movement = tactics[enemy].movement;
         return true;
     }

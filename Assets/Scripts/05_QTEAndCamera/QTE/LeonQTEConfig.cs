@@ -39,11 +39,15 @@ public class LeonQTEConfig : ScriptableObject
     public int requiredPresses = 8;
 
     [Header("背后环抱")]
-    [Min(.1f)] public float rearHoldSeconds = 1.5f;
     [Range(0f, .1f)] public float rearDrainPerSecond = .02f;
+    [Tooltip("挣脱抱摔波及普通敌人的轻微伤害")]
+    [Min(0f)] public float rearImpactDamage = 5f;
     public AnimationClip rearPushStagger;
+    [Header("正面与背后抓取共用")]
     [Min(0.1f)]
     public float inputDuration = 3f;
+    [Tooltip("吞头捕获后小刀反制时长，白盒暂定秒数，独立于普通挣脱。")]
+    [Min(0.1f)] public float plagaKnifeSeconds = 0.75f;
     [Header("失败伤害")]
     [Min(0f)]
     public float biteDamage = 20f;
@@ -160,6 +164,11 @@ public class LeonQTEConfig : ScriptableObject
                     return variant;
                 }
             }
+        }
+
+        if (kind == QTEKind.PlagaSwallow)
+        {
+            return new QTEAnimationVariant { kind = kind, singleShot = true };
         }
 
         if (kind == QTEKind.GroundFinisher && useNativeGroundFinisher)

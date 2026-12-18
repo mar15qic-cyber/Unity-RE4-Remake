@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: LeonRunWood
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: ad7ab31c9b68c8b47ad1e704432beb4c, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: c12180052f0715c40bb9a909ea693399, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 3a98988a8aee6384f9539a75ce0d0e53, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: c66ce2461bcf84346ad4f4c30ba0b044, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 0890924a2726cb74f879d515f7f0dcee, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 08ef2c85e73976844a4cf45cec559ae7, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: b1f74be5fb619f54881a7401714fc569, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 6e1f1631f7b6ddf40b752f535bb3e60f, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: a875c0b75938b6b4d80a67157dbb30bb, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 3d0a9bcaadba8c443846e5c1d2ee77ab, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.36
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers:
+  - {fileID: 11400000, guid: ed39c42c02a993b438f6bbef4f680064, type: 2}
+  - {fileID: 11400000, guid: 5aaf3b9ab0192cb4d93caeeff2a855e6, type: 2}

@@ -211,6 +211,12 @@ public sealed partial class VillageLadderSite
             (activeEnemy == siegeActor || assigned == siegeActor);
     }
 
+    /// <summary>本次围攻挑人寻路是否仍在等待返回。</summary>
+    internal bool IsSiegeSearchPending(VillageSiegeSequence owner)
+    {
+        return siegeOwner == owner && siegePendingPaths > 0;
+    }
+
     internal void EndSiege(VillageSiegeSequence owner, bool resume)
     {
         if (siegeOwner == owner)

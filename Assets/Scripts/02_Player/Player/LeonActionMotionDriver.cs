@@ -303,6 +303,9 @@ public class LeonActionMotionDriver : MonoBehaviour
     private LeonAnimatorDriver nativeGaitDriver;
     private LeonLocomotion nativeLocomotion;
     private Vector3 nativeStepOrigin;
+    [Header("原生步态轨迹诊断")]
+    [Tooltip("场景视图显示动画根增量（绿）、物理步实际位移（蓝）、受阻差值（黄）和提交失败（红）。")]
+    [SerializeField] private bool showNativeMotionTrace;
     private Vector3 nativeStepDirection;
     private CapsuleCollider nativeGaitCapsule;
     private readonly RaycastHit[] nativeGaitHits = new RaycastHit[12];
@@ -683,11 +686,16 @@ public class LeonActionMotionDriver : MonoBehaviour
                 }
             }
         }
+        velocity *= DamageResolutionModule.ActiveMoveSpeedMultiplier;
         velocity = Vector3.ClampMagnitude(velocity, 7f);
         Vector3 step = velocity * stepTime;
         velocity.y = body.linearVelocity.y;
         if (!CommitSpeed(currentMotion, velocity))
         {
+            if (showNativeMotionTrace && Debug.isDebugBuild)
+            {
+                Debug.DrawRay(body.position, step, Color.red, 2f);
+            }
             return;
         }
         if (nativeLocomotion != null)
@@ -699,6 +707,10 @@ public class LeonActionMotionDriver : MonoBehaviour
             nativeLocomotion.ApplyNativeGaitStairAssist(heading, currentMotion);
         }
         nativeStepOrigin = body.position;
+        if (showNativeMotionTrace && Debug.isDebugBuild)
+        {
+            Debug.DrawRay(nativeStepOrigin + Vector3.up * .05f, animator.deltaPosition, Color.green, 2f);
+        }
         nativeStepDistance = step.magnitude;
         nativeStepDirection = step.normalized;
     }
@@ -768,6 +780,16 @@ public class LeonActionMotionDriver : MonoBehaviour
         if (nativeStepDistance > 0.004f)
         {
             float actual = Vector3.Dot(body.position - nativeStepOrigin, nativeStepDirection);
+            if (showNativeMotionTrace && Debug.isDebugBuild)
+            {
+                Vector3 offset = Vector3.up * .05f;
+                Debug.DrawLine(nativeStepOrigin + offset, body.position + offset, Color.blue, 2f);
+                if (actual < nativeStepDistance * actualRatioThreshold)
+                {
+                    Vector3 expected = nativeStepOrigin + nativeStepDirection * nativeStepDistance;
+                    Debug.DrawLine(body.position + offset, expected + offset, Color.yellow, 2f);
+                }
+            }
             if (actual < nativeStepDistance * actualRatioThreshold)
             {
                 nativeBlockedTime += Time.fixedDeltaTime;

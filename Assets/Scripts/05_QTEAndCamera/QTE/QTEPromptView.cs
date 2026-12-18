@@ -197,9 +197,9 @@ public class QTEPromptView : MonoBehaviour
         {
             currentActionText = "暗杀";
         }
-        else if (kind == QTEKind.RearGrab)
+        else if (kind == QTEKind.RearGrab || kind == QTEKind.FrontGrab)
         {
-            currentActionText = "连按或长按挣脱";
+            currentActionText = "连按挣脱";
         }
         else
         {

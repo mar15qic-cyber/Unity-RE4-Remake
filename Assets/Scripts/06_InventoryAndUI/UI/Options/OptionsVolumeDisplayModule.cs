@@ -135,11 +135,13 @@ public sealed class OptionsVolumeDisplayModule
     /// </summary>
     public void ApplyDisplayDefaults()
     {
+        int defaultPreset = GraphicsSettingsRuntime.DefaultQualityPresetIndex;
+        int defaultAa = GraphicsSettingsRuntime.GetRecommendedAntiAliasingIndex(defaultPreset);
         view.fullscreenToggle.isOn = true;
-        view.qualityDropdown.value = 1;
+        view.qualityDropdown.value = defaultPreset;
         view.frameRateDropdown.value = 2;
         view.vSyncToggle.isOn = true;
-        view.antiAliasingDropdown.value = 1;
+        view.antiAliasingDropdown.value = defaultAa;
         view.graphicsApiDropdown.value = 0;
         BuildResolutionOptions();
 
@@ -198,7 +200,7 @@ public sealed class OptionsVolumeDisplayModule
     private void BuildGraphicsOptions()
     {
         view.qualityDropdown.ClearOptions();
-        view.qualityDropdown.AddOptions(new List<string> { "低", "高", "最高" });
+        view.qualityDropdown.AddOptions(new List<string> { "低", "中", "高", "极高" });
         view.qualityDropdown.SetValueWithoutNotify(GraphicsSettingsRuntime.GetQualityPreset());
         view.qualityDropdown.RefreshShownValue();
 
@@ -210,7 +212,7 @@ public sealed class OptionsVolumeDisplayModule
         view.vSyncToggle.SetIsOnWithoutNotify(GraphicsSettingsRuntime.GetVSync());
 
         view.antiAliasingDropdown.ClearOptions();
-        view.antiAliasingDropdown.AddOptions(new List<string> { "关闭", "二倍采样", "四倍采样", "八倍采样" });
+        view.antiAliasingDropdown.AddOptions(new List<string> { "关闭", "FXAA", "SMAA", "TAA" });
         view.antiAliasingDropdown.SetValueWithoutNotify(GraphicsSettingsRuntime.GetAntiAliasingIndex());
         view.antiAliasingDropdown.RefreshShownValue();
 
@@ -328,6 +330,8 @@ public sealed class OptionsVolumeDisplayModule
     {
         NotifyAdjustment();
         GraphicsSettingsRuntime.SetQualityPreset(index);
+        view.antiAliasingDropdown.SetValueWithoutNotify(GraphicsSettingsRuntime.GetAntiAliasingIndex());
+        view.antiAliasingDropdown.RefreshShownValue();
         view.statusText.text = "画质预设已切换为" + view.qualityDropdown.options[index].text + "。";
     }
 

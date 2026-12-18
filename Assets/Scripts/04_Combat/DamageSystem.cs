@@ -22,7 +22,7 @@ public class DamageSystem : MonoBehaviour
 
     public void SpawnHitEffect(Vector3 position, Vector3 normal, bool isHeadshot)
     {
-        ChapterOneEffects.TryPlay(ChapterOneEffect.SlashBlood, position, normal);
+        ChapterOneEffects.TryPlay(ChapterOneEffect.PlayerHitBlood, position, normal);
     }
 
     public void ApplyDamageToPlayer(float baseDamage)

@@ -2,6 +2,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.SceneManagement;
 using System.Collections;
+using System.Collections.Generic;
+using System.Text;
 
 /// <summary>
 /// RE4 风格标题画面管理器
@@ -59,6 +61,7 @@ public class TitleScreenManager : MonoBehaviour
 
     private Texture2D titleBackdropShade;
     private GameObject villageScenery;
+    private TitleVillagePan sceneVillagePan;
 
     [Header("颜色")]
     public Color selectedColor = new Color(0.85f, 0.1f, 0.1f, 1f);
@@ -69,6 +72,7 @@ public class TitleScreenManager : MonoBehaviour
     {
         "继续游戏",
         "开始游戏",
+        "佣兵模式",
         "读取存档",
         "设置",
         "退出游戏"
@@ -77,6 +81,7 @@ public class TitleScreenManager : MonoBehaviour
     private static readonly bool[] MenuEnabledDefault =
     {
         false,
+        true,
         true,
         false,
         true,
@@ -89,7 +94,8 @@ public class TitleScreenManager : MonoBehaviour
         Transitioning,
         Menu,
         Options,
-        Loading
+        Loading,
+        Mercenaries
     }
 
     private TitleState state = TitleState.Title;
@@ -100,32 +106,79 @@ public class TitleScreenManager : MonoBehaviour
     private CanvasGroup[] menuItemGroups;
     private bool[] menuEnabled;
     private bool isLoading;
+    private System.Action mercenariesOptionsReturnCallback;
+    private HotUpdateBootstrap hotUpdateBootstrap;
+    private GameObject hotUpdateOverlayRoot;
+    private CanvasGroup hotUpdateOverlayGroup;
+    private Text hotUpdateErrorText;
+    private RectTransform hotUpdateSpinner;
+    private Image hotUpdateArc;
+    private bool hotUpdatePending;
+    private bool hotUpdateFailed;
+    private float hotUpdateOverlayVisibleTime;
     private void CreateVillageBackdrop()
     {
         if (titleVillageBackdrop != null)
         {
             var backdrop = ChapterLoadingView.CreateBackdrop(transform, "正式村庄主菜单背景", titleVillageBackdrop);
             backdrop.SetAsFirstSibling();
-            var sceneryPrefab = Resources.Load<GameObject>("TitleVillage/PlazaScenery");
-            if (sceneryPrefab != null)
+            RawImage surface = backdrop.GetComponentInChildren<RawImage>();
+            TitleVillagePan existingPan = FindSceneVillagePan();
+            if (existingPan != null)
             {
-                var menuCamera = Camera.main;
-                if (menuCamera != null && menuCamera.gameObject.scene == gameObject.scene)
+                sceneVillagePan = existingPan;
+                sceneVillagePan.enabled = true;
+                sceneVillagePan.Begin(surface, true);
+            }
+            else
+            {
+                var sceneryPrefab = Resources.Load<GameObject>("TitleVillage/PlazaScenery");
+                if (sceneryPrefab != null)
                 {
-                    menuCamera.cullingMask = 0;
-                }
-                foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
-                {
-                    if (light.gameObject.scene == gameObject.scene && light.type == LightType.Directional)
+                    var menuCamera = Camera.main;
+                    if (menuCamera != null && menuCamera.gameObject.scene == gameObject.scene)
                     {
-                        light.enabled = false;
+                        menuCamera.cullingMask = 0;
                     }
+                    foreach (Light light in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                    {
+                        if (light.gameObject.scene == gameObject.scene && light.type == LightType.Directional)
+                        {
+                            light.enabled = false;
+                        }
+                    }
+                    villageScenery = Instantiate(sceneryPrefab);
+                    SceneManager.MoveGameObjectToScene(villageScenery, gameObject.scene);
+                    villageScenery.AddComponent<TitleVillagePan>().Begin(surface);
                 }
-                villageScenery = Instantiate(sceneryPrefab);
-                SceneManager.MoveGameObjectToScene(villageScenery, gameObject.scene);
-                villageScenery.AddComponent<TitleVillagePan>().Begin(backdrop.GetComponentInChildren<RawImage>());
             }
             titleBackdropShade = ChapterLoadingView.AddBackdropShade(backdrop, .70f, .22f, .06f);
+        }
+    }
+
+    private TitleVillagePan FindSceneVillagePan()
+    {
+        TitleVillagePan[] candidates = FindObjectsByType<TitleVillagePan>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            TitleVillagePan candidate = candidates[i];
+            if (candidate != null && candidate.gameObject.scene == gameObject.scene)
+            {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private void DisableVillageBackdrop()
+    {
+        if (villageScenery != null)
+        {
+            villageScenery.SetActive(false);
+        }
+        if (sceneVillagePan != null)
+        {
+            sceneVillagePan.StopPan();
         }
     }
 
@@ -137,6 +190,8 @@ public class TitleScreenManager : MonoBehaviour
 
     void Start()
     {
+        BindHotUpdateBootstrap();
+
         if (visualTheme != null)
         {
             selectedColor = visualTheme.menuText;
@@ -144,6 +199,8 @@ public class TitleScreenManager : MonoBehaviour
             disabledColor = new Color(0.4f, 0.42f, 0.39f, 0.45f);
             MenuThemeApplier.Apply(transform, visualTheme);
         }
+
+        EnsureMercenariesMenuRow();
 
         for (int i = 0; menuItems != null && i < menuItems.Length && i < MenuLabels.Length; i++)
         {
@@ -322,8 +379,202 @@ public class TitleScreenManager : MonoBehaviour
         }
     }
 
+    private void BindHotUpdateBootstrap()
+    {
+        // 返回标题时可能还有上次启动的常驻引导器，优先订阅本场景的同步过程。
+        foreach (HotUpdateBootstrap candidate in FindObjectsByType<HotUpdateBootstrap>(FindObjectsSortMode.None))
+        {
+            if (candidate.OriginSceneHandle == gameObject.scene.handle || hotUpdateBootstrap == null)
+            {
+                hotUpdateBootstrap = candidate;
+            }
+        }
+        if (hotUpdateBootstrap == null)
+        {
+            return;
+        }
+
+        hotUpdateBootstrap.OnStatusChanged += HandleHotUpdateStatusChanged;
+        hotUpdateBootstrap.OnBootstrapCompleted += HandleHotUpdateBootstrapCompleted;
+
+        if (hotUpdateBootstrap.IsCompleted)
+        {
+            string errorMessage = hotUpdateBootstrap.LastError;
+            bool succeeded = string.IsNullOrWhiteSpace(errorMessage);
+            HandleHotUpdateBootstrapCompleted(succeeded, errorMessage);
+            return;
+        }
+
+        if (hotUpdateBootstrap.IsRunning)
+        {
+            HandleHotUpdateStatusChanged(hotUpdateBootstrap.StatusMessage, hotUpdateBootstrap.DownloadProgress);
+        }
+    }
+
+    private void HandleHotUpdateStatusChanged(string message, float progress)
+    {
+        if (hotUpdatePending)
+        {
+            return;
+        }
+
+        EnsureHotUpdateOverlay();
+        hotUpdatePending = true;
+        hotUpdateFailed = false;
+        hotUpdateOverlayVisibleTime = 0f;
+        hotUpdateOverlayGroup.alpha = 0f;
+        hotUpdateErrorText.gameObject.SetActive(false);
+        hotUpdateSpinner.gameObject.SetActive(true);
+        SetHotUpdateFrame(0f);
+        hotUpdateOverlayRoot.SetActive(true);
+    }
+
+    private void HandleHotUpdateBootstrapCompleted(bool succeeded, string errorMessage)
+    {
+        hotUpdatePending = false;
+        hotUpdateOverlayVisibleTime = 0f;
+        if (!succeeded || !string.IsNullOrWhiteSpace(errorMessage))
+        {
+            ShowUpdateWarning("更新未完成，部分内容暂不可用");
+        }
+    }
+
+    private void ShowUpdateWarning(string message)
+    {
+        EnsureHotUpdateOverlay();
+        hotUpdateFailed = true;
+        hotUpdateOverlayVisibleTime = 0f;
+        hotUpdateSpinner.gameObject.SetActive(false);
+        hotUpdateErrorText.text = message;
+        hotUpdateErrorText.gameObject.SetActive(true);
+        hotUpdateOverlayGroup.alpha = 1f;
+        hotUpdateOverlayRoot.SetActive(true);
+    }
+
+    private void UpdateHotUpdateIndicator()
+    {
+        if (hotUpdateOverlayRoot == null || !hotUpdateOverlayRoot.activeSelf)
+        {
+            return;
+        }
+
+        float delta = Time.unscaledDeltaTime;
+        hotUpdateOverlayVisibleTime += delta;
+        if (hotUpdatePending)
+        {
+            SetHotUpdateFrame(hotUpdateOverlayVisibleTime);
+            hotUpdateOverlayGroup.alpha = Mathf.InverseLerp(0.15f, 0.27f, hotUpdateOverlayVisibleTime);
+            return;
+        }
+
+        if (hotUpdateFailed && hotUpdateOverlayVisibleTime < 3.5f)
+        {
+            return;
+        }
+
+        hotUpdateOverlayGroup.alpha = Mathf.MoveTowards(hotUpdateOverlayGroup.alpha, 0f, delta / 0.16f);
+        if (hotUpdateOverlayGroup.alpha <= 0f)
+        {
+            hotUpdateOverlayRoot.SetActive(false);
+        }
+    }
+
+    private void SetHotUpdateFrame(float seconds)
+    {
+        // 界面轨道共 40 帧。旋转一圈的同时，缺口由 0 度增长到 100 度后收回。
+        float phase = Mathf.Repeat(seconds * 60f, 40f) / 40f;
+        float gap = Mathf.PingPong(phase * 2f, 1f) * 100f;
+        hotUpdateArc.rectTransform.localRotation = Quaternion.Euler(0f, 0f, -360f * phase);
+        hotUpdateArc.fillAmount = 1f - gap / 360f;
+    }
+
+    private Image CreateHotUpdateLayer(string label, string spriteKey, float diameter, Color tint)
+    {
+        RectTransform rect = CreateHotUpdateRect(label, hotUpdateSpinner,
+            new Vector2(diameter, diameter), Vector2.zero);
+        Image layer = rect.gameObject.AddComponent<Image>();
+        layer.sprite = Resources.Load<Sprite>("TitleUpdate/" + spriteKey);
+        layer.enabled = layer.sprite != null;
+        layer.raycastTarget = false;
+        layer.color = tint;
+        return layer;
+    }
+
+    private void EnsureHotUpdateOverlay()
+    {
+        if (hotUpdateOverlayRoot != null)
+        {
+            return;
+        }
+
+        hotUpdateOverlayRoot = new GameObject("热更新加载状态浮层", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(CanvasGroup));
+        Canvas overlayCanvas = hotUpdateOverlayRoot.GetComponent<Canvas>();
+        overlayCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        overlayCanvas.sortingOrder = 32760;
+        CanvasScaler scaler = hotUpdateOverlayRoot.GetComponent<CanvasScaler>();
+        scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        hotUpdateOverlayGroup = hotUpdateOverlayRoot.GetComponent<CanvasGroup>();
+        hotUpdateOverlayGroup.interactable = false;
+        hotUpdateOverlayGroup.blocksRaycasts = false;
+
+        hotUpdateSpinner = CreateHotUpdateRect("加载环", hotUpdateOverlayRoot.transform,
+            new Vector2(68f, 68f), Vector2.zero);
+        hotUpdateSpinner.anchorMin = Vector2.up;
+        hotUpdateSpinner.anchorMax = Vector2.up;
+        hotUpdateSpinner.anchoredPosition = new Vector2(54f, -54f);
+        CreateHotUpdateLayer("底纹", "Processing", 68f, new Color32(255, 255, 255, 38));
+        CreateHotUpdateLayer("底环", "GaugeBase", 53f, new Color32(20, 20, 20, 128));
+        hotUpdateArc = CreateHotUpdateLayer("进度弧", "Gauge", 52.5f, new Color32(255, 250, 240, 255));
+        hotUpdateArc.type = Image.Type.Filled;
+        hotUpdateArc.fillMethod = Image.FillMethod.Radial360;
+        hotUpdateArc.fillOrigin = (int)Image.Origin360.Top;
+        hotUpdateArc.fillClockwise = true;
+
+        hotUpdateErrorText = CreateHotUpdateText("更新提示", hotUpdateOverlayRoot.transform,
+            ResolveTitleChineseFont(), string.Empty, 22, FontStyle.Normal,
+            new Vector2(480f, 48f), Vector2.zero, TextAnchor.MiddleLeft, new Color(1f, 0.75f, 0.55f));
+        RectTransform warning = hotUpdateErrorText.rectTransform;
+        warning.anchorMin = Vector2.up;
+        warning.anchorMax = Vector2.up;
+        warning.anchoredPosition = new Vector2(274f, -54f);
+        hotUpdateOverlayRoot.SetActive(false);
+    }
+
+    private static RectTransform CreateHotUpdateRect(string objectName, Transform parent, Vector2 size, Vector2 anchoredPosition)
+    {
+        GameObject element = new GameObject(objectName, typeof(RectTransform));
+        RectTransform rect = element.GetComponent<RectTransform>();
+        rect.SetParent(parent, false);
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = size;
+        rect.anchoredPosition = anchoredPosition;
+        return rect;
+    }
+
+    private static Text CreateHotUpdateText(string objectName, Transform parent, Font font, string value, int fontSize,
+        FontStyle fontStyle, Vector2 size, Vector2 anchoredPosition, TextAnchor alignment, Color color)
+    {
+        RectTransform rect = CreateHotUpdateRect(objectName, parent, size, anchoredPosition);
+        Text text = rect.gameObject.AddComponent<Text>();
+        text.font = font;
+        text.text = value;
+        text.fontSize = fontSize;
+        text.fontStyle = fontStyle;
+        text.alignment = alignment;
+        text.color = color;
+        text.raycastTarget = false;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Truncate;
+        return text;
+    }
+
     void Update()
     {
+        UpdateHotUpdateIndicator();
         switch (state)
         {
             case TitleState.Title:
@@ -781,6 +1032,27 @@ public class TitleScreenManager : MonoBehaviour
 
     void ExecuteMenuAction(int index)
     {
+        if ((index == 1 || index == 2) && hotUpdateBootstrap != null)
+        {
+            if (hotUpdateBootstrap.IsRunning || !hotUpdateBootstrap.IsCompleted)
+            {
+                return;
+            }
+
+#if !UNITY_EDITOR
+            bool ready = DlcContentRegistry.Shared.IsDlcLoaded("dlc_enemies");
+            if (index == 2)
+            {
+                ready = ready && DlcContentRegistry.Shared.IsDlcLoaded("dlc_mercenaries");
+            }
+            if (!ready)
+            {
+                ShowUpdateWarning("所需内容尚未就绪");
+                return;
+            }
+#endif
+        }
+
         if (state != TitleState.Menu || isLoading)
         {
             return;
@@ -796,18 +1068,278 @@ public class TitleScreenManager : MonoBehaviour
             case 0: // CONTINUE —— 暂不可用
                 break;
             case 1: // NEW GAME
+                GameArchitecture.GameModeLaunchContext.ConfigureForStory();
                 PlayConfirmSound();
                 StartCoroutine(LoadGameScene());
                 break;
-            case 2: // LOAD GAME —— 暂不可用
+            case 2: // 佣兵模式
+                PlayConfirmSound();
+                EnterMercenariesMode();
                 break;
-            case 3: // OPTIONS
+            case 3: // LOAD GAME —— 暂不可用
+                break;
+            case 4: // OPTIONS
+                mercenariesOptionsReturnCallback = null;
                 OpenOptions();
                 break;
-            case 4: // EXIT
+            case 5: // EXIT
                 ShowQuitConfirmation();
                 break;
         }
+    }
+
+    private void EnsureMercenariesMenuRow()
+    {
+        if (menuItems == null || menuItems.Length != 5 || menuItems[1] == null)
+        {
+            return;
+        }
+
+        Transform parentTransform = menuItems[1].transform.parent;
+        RectTransform rt1 = menuItems[1].GetComponent<RectTransform>();
+        RectTransform rt2 = null;
+        if (menuItems[2] != null)
+        {
+            rt2 = menuItems[2].GetComponent<RectTransform>();
+        }
+
+        float stepY = -54f;
+        if (rt1 != null && rt2 != null)
+        {
+            float delta = rt2.anchoredPosition.y - rt1.anchoredPosition.y;
+            if (Mathf.Abs(delta) > 5f)
+            {
+                stepY = delta;
+            }
+        }
+
+        GameObject mercRowObj = Instantiate(menuItems[1].gameObject, parentTransform);
+        mercRowObj.name = "佣兵模式";
+        mercRowObj.transform.SetSiblingIndex(menuItems[1].transform.GetSiblingIndex() + 1);
+        Text mercText = mercRowObj.GetComponent<Text>();
+        if (mercText != null)
+        {
+            mercText.text = MenuLabels[2];
+        }
+
+        bool hasLayoutGroup = false;
+        if (parentTransform != null && parentTransform.GetComponent<LayoutGroup>() != null)
+        {
+            hasLayoutGroup = true;
+        }
+
+        if (!hasLayoutGroup && rt1 != null)
+        {
+            RectTransform mercRt = mercRowObj.GetComponent<RectTransform>();
+            if (mercRt != null)
+            {
+                mercRt.anchoredPosition = rt1.anchoredPosition + new Vector2(0f, stepY);
+            }
+
+            for (int index = 2; index < menuItems.Length; index++)
+            {
+                if (menuItems[index] != null)
+                {
+                    RectTransform oldRt = menuItems[index].GetComponent<RectTransform>();
+                    if (oldRt != null)
+                    {
+                        oldRt.anchoredPosition = oldRt.anchoredPosition + new Vector2(0f, stepY);
+                    }
+                }
+            }
+        }
+
+        menuItems = new[]
+        {
+            menuItems[0],
+            menuItems[1],
+            mercText,
+            menuItems[2],
+            menuItems[3],
+            menuItems[4]
+        };
+
+        if (menuButtons != null && menuButtons.Length == 5)
+        {
+            Button mercBtn = mercRowObj.GetComponent<Button>();
+            if (mercBtn == null)
+            {
+                mercBtn = mercRowObj.AddComponent<Button>();
+            }
+
+            menuButtons = new[]
+            {
+                menuButtons[0],
+                menuButtons[1],
+                mercBtn,
+                menuButtons[2],
+                menuButtons[3],
+                menuButtons[4]
+            };
+        }
+    }
+
+    private void EnterMercenariesMode()
+    {
+        GameArchitecture.IMercenaryMenuFlowController flowController;
+        if (!DlcContentRegistry.Shared.TryGetMercenaryMenuFlow(out flowController) || flowController == null)
+        {
+            TryBootstrapLocalMercenariesModule();
+            DlcContentRegistry.Shared.TryGetMercenaryMenuFlow(out flowController);
+        }
+
+        if (flowController == null)
+        {
+            Debug.LogError("[TitleScreenManager] 无法启动佣兵模式：尚未加载 DLC.Mercenaries 模块。");
+            return;
+        }
+
+        state = TitleState.Mercenaries;
+        if (menuPanel != null)
+        {
+            menuPanel.SetActive(false);
+        }
+
+        if (titlePanel != null)
+        {
+            titlePanel.SetActive(false);
+        }
+
+        Font chineseFont = ResolveTitleChineseFont();
+        Font numericFont = Resources.Load<Font>("MercenariesUI/Oswald-Medium");
+        MercenaryItemPreviewBridge previewBridge = new MercenaryItemPreviewBridge(chineseFont, numericFont);
+
+        flowController.OpenMercenariesFlow(
+            previewBridge,
+            OnExitMercenariesToMainTitle,
+            OpenOptionsFromMercenaries,
+            LaunchMercenariesStageScene);
+    }
+
+    private static void TryBootstrapLocalMercenariesModule()
+    {
+        System.Reflection.Assembly[] assemblies = System.AppDomain.CurrentDomain.GetAssemblies();
+        for (int index = 0; index < assemblies.Length; index++)
+        {
+            System.Type moduleType = assemblies[index].GetType("DlcMercenaries.MercenariesDlcModule");
+            if (moduleType != null)
+            {
+                GameArchitecture.IDlcModule module = System.Activator.CreateInstance(moduleType) as GameArchitecture.IDlcModule;
+                if (module != null)
+                {
+                    GameArchitecture.DlcPackageDescriptor desc = new GameArchitecture.DlcPackageDescriptor(
+                        module.DlcId,
+                        module.DisplayName,
+                        module.Version,
+                        "DLC_Mercenaries",
+                        "DLC.Mercenaries",
+                        "DlcMercenaries.MercenariesDlcModule");
+                    DlcContentRegistry.Shared.RegisterLoadedModule(desc, module);
+                    module.OnLoad(new LocalDevDlcServiceContext(DlcContentRegistry.Shared, module.DlcId, module.Version));
+                }
+                return;
+            }
+        }
+    }
+
+    private void OnExitMercenariesToMainTitle()
+    {
+        state = TitleState.Menu;
+        mercenariesOptionsReturnCallback = null;
+        if (menuPanel != null)
+        {
+            menuPanel.SetActive(true);
+        }
+
+        RefreshMenuDisplay();
+    }
+
+    private void OpenOptionsFromMercenaries(System.Action returnCallback)
+    {
+        mercenariesOptionsReturnCallback = returnCallback;
+        OpenOptions();
+    }
+
+    private void LaunchMercenariesStageScene(string scenePath, Texture2D stageBackdrop)
+    {
+        if (isLoading || ChapterLoadingView.IsPresenting)
+        {
+            return;
+        }
+
+        string targetScene = scenePath;
+        if (string.IsNullOrWhiteSpace(targetScene))
+        {
+            targetScene = SceneManagerEx.MainScenePath;
+        }
+
+        if (!Application.CanStreamedLevelBeLoaded(targetScene))
+        {
+            Debug.LogError("[TitleScreenManager] 目标佣兵场景未加入构建场景列表：" + targetScene);
+            return;
+        }
+
+        GameManager.ResetScenePermission();
+        isLoading = true;
+        state = TitleState.Loading;
+        SetMenuButtonsInteractable(false);
+
+        DisableVillageBackdrop();
+
+        Texture2D backdrop = stageBackdrop;
+        if (backdrop == null)
+        {
+            backdrop = chapterVillageBackdrop;
+        }
+
+        Font chineseFont = ResolveTitleChineseFont();
+        ChapterLoadingView.BeginPersistentSceneLoad(targetScene, backdrop, chineseFont, PlayStaticConfirmSound, () =>
+        {
+            if (this == null)
+            {
+                return;
+            }
+
+            isLoading = false;
+            OnExitMercenariesToMainTitle();
+            SetMenuButtonsInteractable(true);
+            Debug.LogError("[TitleScreenManager] 无法开始加载佣兵场景：" + targetScene);
+        });
+    }
+
+    private Font ResolveTitleChineseFont()
+    {
+        if (visualTheme != null && visualTheme.interfaceFont != null)
+        {
+            return visualTheme.interfaceFont;
+        }
+
+        if (pressAnyButtonText != null && pressAnyButtonText.font != null)
+        {
+            return pressAnyButtonText.font;
+        }
+
+        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    }
+
+    private sealed class LocalDevDlcServiceContext : GameArchitecture.IDlcServiceContext
+    {
+        private readonly GameArchitecture.IDlcContentRegistry registry;
+        private readonly string packageName;
+        private readonly string packageVersion;
+
+        public LocalDevDlcServiceContext(GameArchitecture.IDlcContentRegistry targetRegistry, string name, string version)
+        {
+            registry = targetRegistry;
+            packageName = name;
+            packageVersion = version;
+        }
+
+        public GameArchitecture.IDlcContentRegistry Registry { get { return registry; } }
+        public string PackageName { get { return packageName; } }
+        public string PackageVersion { get { return packageVersion; } }
+        public void LogInfo(string message) { Debug.Log("[DLC] " + message); }
+        public void LogWarning(string message) { Debug.LogWarning("[DLC] " + message); }
     }
 
 #endregion
@@ -931,7 +1463,16 @@ public class TitleScreenManager : MonoBehaviour
 
     void OnOptionsClosed()
     {
-        Debug.Log("[菜单系统] OnOptionsClosed 被调用，准备返回主菜单");
+        Debug.Log("[菜单系统] OnOptionsClosed 被调用");
+        if (mercenariesOptionsReturnCallback != null)
+        {
+            System.Action callback = mercenariesOptionsReturnCallback;
+            mercenariesOptionsReturnCallback = null;
+            state = TitleState.Mercenaries;
+            callback.Invoke();
+            return;
+        }
+
         state = TitleState.Menu;
         if (menuPanel != null)
         {
@@ -946,6 +1487,18 @@ public class TitleScreenManager : MonoBehaviour
 #region ===== 场景加载 =====
     private void OnDestroy()
     {
+        if (hotUpdateBootstrap != null)
+        {
+            hotUpdateBootstrap.OnStatusChanged -= HandleHotUpdateStatusChanged;
+            hotUpdateBootstrap.OnBootstrapCompleted -= HandleHotUpdateBootstrapCompleted;
+        }
+
+        if (hotUpdateOverlayRoot != null)
+        {
+            Destroy(hotUpdateOverlayRoot);
+            hotUpdateOverlayRoot = null;
+        }
+
         if (villageScenery != null)
         {
             Destroy(villageScenery);
@@ -1002,10 +1555,7 @@ public class TitleScreenManager : MonoBehaviour
             titlePanel.SetActive(false);
         }
 
-        if (villageScenery != null)
-        {
-            villageScenery.SetActive(false);
-        }
+        DisableVillageBackdrop();
 
         ChapterLoadingView.BeginPersistentSceneLoad(scenePath, chapterVillageBackdrop, font, PlayStaticConfirmSound, () =>
         {

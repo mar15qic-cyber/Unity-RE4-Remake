@@ -1,0 +1,66 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: LeonWalkWood
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: aa0460572549f614bbe628e0b4592479, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: c9cc93e9bf4181c4d921c80532f69523, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 3866c2bc5dfb819469e8eabe51c58f04, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 2ee00e4290a8e5c4ca6e36b9913236e0, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 1facac6fcf8b09043935b75b3f5128eb, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: d100043afa801a7419eb9b0e96540155, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 29128e7b88a0e5848bbfa61039715e9a, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: b76c199bd74e7884897fcd0c7ffa700a, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 1c0d75a8e0fa7c04aaaac3caba688219, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: a75d054883743d14e9469f557b095b3f, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.36
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers:
+  - {fileID: 11400000, guid: 370b76aa50d0c9143b615017862fafce, type: 2}

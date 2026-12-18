@@ -91,11 +91,11 @@ public static class DropWeightRules
         {
             tiers = table.pistolAmmoTiers;
         }
-        else if (entry.weaponType == WeaponType.Rifle)
+        else if (entry.weaponType == WeaponType.Rifle || entry.weaponType == WeaponType.SpringfieldM1903 || entry.weaponType == WeaponType.Stingray)
         {
             tiers = table.rifleAmmoTiers;
         }
-        else if (entry.weaponType == WeaponType.Shotgun)
+        else if (entry.weaponType == WeaponType.Shotgun || entry.weaponType == WeaponType.RiotGun)
         {
             tiers = table.shotgunAmmoTiers;
         }

@@ -17,6 +17,16 @@ public readonly struct ItemStateSnapshot
     public int Rotation { get; }
     /// <summary>构造时的实例耐久，保留原始数值。</summary>
     public int Durability { get; }
+    /// <summary>构造时已装配的瞄准镜物品标识；未装配时为空。</summary>
+    public string AttachedScopeItemId { get; }
+    /// <summary>构造时是否已装配光学瞄准镜。</summary>
+    public bool HasAttachedScope
+    {
+        get
+        {
+            return !string.IsNullOrEmpty(AttachedScopeItemId);
+        }
+    }
 
     /// <summary>背包或仓库规则遍历当前物品时调用，按值复制当前状态，不触发容器事件。</summary>
     /// <param name="itemValue">容器已经确认存在的物品实例。</param>
@@ -36,5 +46,6 @@ public readonly struct ItemStateSnapshot
         VerticalCoordinate = itemValue.gridY;
         Rotation = itemValue.rotation;
         Durability = itemValue.currentDurability;
+        AttachedScopeItemId = itemValue.attachedScopeItemId;
     }
 }

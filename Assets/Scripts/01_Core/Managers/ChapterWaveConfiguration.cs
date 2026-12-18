@@ -56,6 +56,11 @@ public sealed class ChapterWaveConfiguration : ScriptableObject
     [Header("村庄巡逻和增援")]
     [SerializeField, Min(1), Tooltip("每累计击杀这么多名敌人，就获得等量增援。")]
     private int reinforcementSize = 4;
+
+    [Header("村庄持续增援")]
+    [Min(0)] public int villageReserve = 3;
+    [Min(.2f)] public float villageReplenishInterval = 1.8f;
+    [Min(1f)] public float villageArrivalHorizon = 4f;
     [SerializeField, Tooltip("开场村民的世界坐标，每个位置对应一名村民。")]
     private Vector3[] villagePatrolPositions;
     [SerializeField, Tooltip("开场村民个体岗位配置（驻守岗或单兵定线巡逻）；为空时自动回退到 villagePatrolPositions。")]

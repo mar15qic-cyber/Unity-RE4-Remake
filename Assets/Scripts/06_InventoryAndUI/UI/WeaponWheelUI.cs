@@ -5,7 +5,8 @@ using UnityEngine.UI;
 public class WeaponWheelUI : MonoBehaviour
 {
     public const int SlotCount = 8;
-    private static readonly WeaponType[] firearms = { WeaponType.Pistol, WeaponType.Rifle, WeaponType.Shotgun };
+    private static readonly WeaponType[] firearms = { WeaponType.Pistol, WeaponType.Rifle, WeaponType.Shotgun, WeaponType.SpringfieldM1903, WeaponType.RiotGun, WeaponType.Stingray,
+        WeaponType.FragGrenade, WeaponType.HeavyGrenade, WeaponType.FlashGrenade };
     private static readonly Vector2[] positions =
     {
         new Vector2(0f, 93f), new Vector2(-152f, 0f),
@@ -127,7 +128,7 @@ public class WeaponWheelUI : MonoBehaviour
     public bool IsSlotAvailable(int index)
     {
         return index >= 0 && index < firearms.Length && weaponHandler != null
-            && weaponHandler.HasWeaponInInventory(firearms[index]) && weaponHandler.GetWeapon(firearms[index]) != null;
+            && weaponHandler.HasWeaponInInventory(firearms[index]) && weaponHandler.HasEquippableWeapon(firearms[index]);
     }
 
     public bool BeginSelectionFromScroll(float scroll)
@@ -362,11 +363,33 @@ public class WeaponWheelUI : MonoBehaviour
                 {
                     slot.icon.color = Color.white;
                 }
-                int magazine = weapon.currentAmmo;
-                int reserve = weaponHandler.GetReserveAmmo(type);
+                int magazine;
+                int reserve;
+                if (weapon != null)
+                {
+                    magazine = weapon.currentAmmo;
+                    reserve = weaponHandler.GetReserveAmmo(type);
+                }
+                else
+                {
+                    magazine = weaponHandler.GetThrowableCount(type);
+                    reserve = -1;
+                    ItemData throwable = weaponHandler.ReadThrowableItem(type);
+                    if (throwable != null)
+                    {
+                        if (slot.icon.sprite == null)
+                        {
+                            slot.icon.sprite = throwable.icon;
+                        }
+                        slot.ammo.text = throwable.displayName + " ×" + magazine;
+                    }
+                }
                 if (slot.magazine != magazine || slot.reserve != reserve)
                 {
-                    slot.ammo.text = CombatHUD.FormatAmmo(magazine, reserve);
+                    if (reserve >= 0)
+                    {
+                        slot.ammo.text = CombatHUD.FormatAmmo(magazine, reserve);
+                    }
                     slot.magazine = magazine;
                     slot.reserve = reserve;
                 }

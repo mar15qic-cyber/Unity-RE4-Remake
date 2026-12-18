@@ -5,7 +5,11 @@ public partial class LeonInputBridge
     internal string ReadPromptBinding(string actionName, bool controlPath = false)
     {
         InputAction action = interactAction;
-        if (actionName == "Shoot")
+        if (actionName == "FreeLook")
+        {
+            action = freeLookAction;
+        }
+        else if (actionName == "Shoot")
         {
             action = shootAction;
         }
@@ -20,6 +24,10 @@ public partial class LeonInputBridge
         else if (actionName == "KnifeEscape")
         {
             action = knifeEscapeAction;
+        }
+        else if (actionName == "Inventory")
+        {
+            action = inventoryAction;
         }
         if (action == null)
         {

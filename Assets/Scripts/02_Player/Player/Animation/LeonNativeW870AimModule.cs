@@ -24,10 +24,50 @@ internal enum W870Pose
 internal sealed class LeonNativeW870AimModule
 {
     private static readonly int[] W870PoseHashes = CreateW870PoseHashes();
+    private static readonly int[] SpringfieldPoseHashes = CreateSpringfieldPoseHashes();
+    private static readonly int[] riotPoseHashes = CreateIndependentPoseHashes("NativeRiotGun");
+    private static readonly int[] stingrayPoseHashes = CreateIndependentPoseHashes("NativeStingray");
+
+    private static int[] CreateIndependentPoseHashes(string prefix)
+    {
+        int[] hashes = new int[(int)W870Pose.DryFire + 1];
+        for (int i = 1; i < hashes.Length; i++)
+        {
+            if (i == (int)W870Pose.Pump)
+            {
+                continue;
+            }
+            string poseName = SpringfieldPoseName((W870Pose)i).Substring("NativeSpringfield".Length);
+            hashes[i] = Animator.StringToHash(prefix + poseName);
+        }
+        return hashes;
+    }
+
+    private static readonly int riotCrouchCarry = Animator.StringToHash("NativeRiotGunCrouchCarry");
+    private static readonly int stingrayCrouchCarry = Animator.StringToHash("NativeStingrayCrouchCarry");
+
+    private int ResolvePoseHash(W870Pose pose)
+    {
+        if (owner.IsCrouchingState && pose is W870Pose.Carry or W870Pose.EmptyCarry)
+        {
+            if (owner.CurrentWeaponType == WeaponType.RiotGun)
+            {
+                return riotCrouchCarry;
+            }
+            if (owner.CurrentWeaponType == WeaponType.Stingray)
+            {
+                return stingrayCrouchCarry;
+            }
+        }
+        return ActivePoseHashes[(int)pose];
+    }
+
     private static readonly int W870CrouchEnter = Animator.StringToHash("Rifle Crouch Enter");
 
     private readonly LeonAnimatorDriver owner;
     private W870Pose w870Pose;
+    private bool hasActivePoseWeapon;
+    private WeaponType activePoseWeapon;
     private float w870RequestedProgress;
     private bool w870CaseMarkerCrossed;
 
@@ -41,18 +81,84 @@ internal sealed class LeonNativeW870AimModule
         return "NativeW870" + pose;
     }
 
+    internal static string SpringfieldPoseName(W870Pose pose)
+    {
+        switch (pose)
+        {
+            case W870Pose.Carry:
+            case W870Pose.EmptyCarry:
+                return "NativeSpringfieldCarry";
+            case W870Pose.Raise:
+            case W870Pose.ReverseLower:
+                return "NativeSpringfieldRaise";
+            case W870Pose.Lower:
+            case W870Pose.ReverseRaise:
+                return "NativeSpringfieldLower";
+            case W870Pose.Aim:
+            case W870Pose.EmptyAim:
+                return "NativeSpringfieldAim";
+            case W870Pose.Shot:
+            case W870Pose.LastShot:
+                return "NativeSpringfieldShot";
+            case W870Pose.Pump:
+                return "NativeSpringfieldBolt";
+            case W870Pose.DryFire:
+                return "NativeSpringfieldDryFire";
+            default:
+                return string.Empty;
+        }
+    }
+
+    private int[] ActivePoseHashes
+    {
+        get
+        {
+            if (owner.CurrentWeaponType == WeaponType.RiotGun)
+            {
+                return riotPoseHashes;
+            }
+            if (owner.CurrentWeaponType == WeaponType.Stingray)
+            {
+                return stingrayPoseHashes;
+            }
+            if (owner.CurrentWeaponType == WeaponType.SpringfieldM1903 || (hasActivePoseWeapon && activePoseWeapon == WeaponType.SpringfieldM1903))
+            {
+                return SpringfieldPoseHashes;
+            }
+
+            return W870PoseHashes;
+        }
+    }
+
     internal bool SupportsNativeW870Aim
     {
         get
         {
-            return owner.IsValid
-                && owner.CurrentWeaponType == WeaponType.Shotgun
-                && owner.Animator.HasState(LeonAnimatorDriver.LayerRifleCrouch, W870PoseHashes[(int)W870Pose.Aim]);
+            if (!owner.IsValid)
+            {
+                return false;
+            }
+
+            if (owner.CurrentWeaponType is WeaponType.RiotGun or WeaponType.Stingray)
+            {
+                return owner.Animator.HasState(LeonAnimatorDriver.LayerRifleCrouch, ActivePoseHashes[(int)W870Pose.Aim]);
+            }
+            if (owner.CurrentWeaponType == WeaponType.Shotgun)
+            {
+                return owner.Animator.HasState(LeonAnimatorDriver.LayerRifleCrouch, W870PoseHashes[(int)W870Pose.Aim]);
+            }
+
+            if (owner.CurrentWeaponType == WeaponType.SpringfieldM1903)
+            {
+                return owner.Animator.HasState(LeonAnimatorDriver.LayerRifleCrouch, SpringfieldPoseHashes[(int)W870Pose.Aim]);
+            }
+
+            return false;
         }
     }
 
     internal bool CanDriveNativeW870Aim => SupportsNativeW870Aim
-        && !owner.IsCrouchingState
+        && (!owner.IsCrouchingState || owner.CurrentWeaponType != WeaponType.Shotgun)
         && !owner.LongGunCrouchLayerExitPending
         && !owner.TraversalLandingBasePoseLocked
         && owner.ActiveFullBodyAction == FullBodyActionType.None;
@@ -67,8 +173,23 @@ internal sealed class LeonNativeW870AimModule
 
     internal bool IsDryFiring => w870Pose == W870Pose.DryFire;
 
-    internal bool NativeW870BlocksFire => NativeW870FireCycleActive
-        || (owner.CurrentAimingState && SupportsNativeW870Aim && !IsW870AimPose && !owner.IsCrouchingState);
+    internal bool TryReadSpringfieldBolt(out float progress)
+    {
+        progress = 0f;
+        if (!hasActivePoseWeapon || activePoseWeapon != WeaponType.SpringfieldM1903 || w870Pose != W870Pose.Pump)
+        {
+            return false;
+        }
+
+        progress = ReadNativeW870PoseProgress();
+        return true;
+    }
+
+    private bool CanRepeatShot => hasActivePoseWeapon && activePoseWeapon is (WeaponType.Stingray or WeaponType.RiotGun)
+        && owner.CurrentWeaponType == activePoseWeapon && NativeW870ShotActive;
+
+    internal bool NativeW870BlocksFire => !CanRepeatShot && (NativeW870FireCycleActive
+        || (owner.CurrentAimingState && CanDriveNativeW870Aim && !IsW870AimPose));
 
     internal float NativeW870AimCorrectionWeight
     {
@@ -123,7 +244,7 @@ internal sealed class LeonNativeW870AimModule
 
     internal bool TryPlayShot(bool lastRound)
     {
-        if (!CanDriveNativeW870Aim || !owner.CurrentAimingState || !IsW870AimPose)
+        if (!CanDriveNativeW870Aim || !owner.CurrentAimingState || (!IsW870AimPose && !CanRepeatShot))
         {
             return false;
         }
@@ -157,6 +278,11 @@ internal sealed class LeonNativeW870AimModule
             return;
         }
 
+        if (hasActivePoseWeapon && activePoseWeapon != owner.CurrentWeaponType)
+        {
+            End();
+        }
+
         ILeonDriverHost host = owner.OwnerHost;
         bool empty = host != null && host.GetCurrentAmmo() == 0;
         W870Pose carry = W870Pose.Carry;
@@ -175,7 +301,8 @@ internal sealed class LeonNativeW870AimModule
                 PlayNativeW870Pose(W870Pose.Raise);
             }
             else if (w870Pose != carry
-                || animator.GetCurrentAnimatorStateInfo(LeonAnimatorDriver.LayerRifleCrouch).shortNameHash != W870PoseHashes[(int)carry]
+                || (animator.GetCurrentAnimatorStateInfo(LeonAnimatorDriver.LayerRifleCrouch).shortNameHash != ResolvePoseHash(carry)
+                    && animator.GetNextAnimatorStateInfo(LeonAnimatorDriver.LayerRifleCrouch).shortNameHash != ResolvePoseHash(carry))
                 || (owner.BlendLongGunCrouchLayer && owner.LongGunCrouchLayerTarget < 0.99f)
                 || (!owner.BlendLongGunCrouchLayer && animator.GetLayerWeight(LeonAnimatorDriver.LayerRifleCrouch) < 0.99f))
             {
@@ -200,7 +327,7 @@ internal sealed class LeonNativeW870AimModule
         }
 
         float progress = ReadNativeW870PoseProgress();
-        if (w870Pose == W870Pose.Pump && !w870CaseMarkerCrossed && progress >= 5f / 51f)
+        if (activePoseWeapon == WeaponType.Shotgun && w870Pose == W870Pose.Pump && !w870CaseMarkerCrossed && progress >= 5f / 51f)
         {
             w870CaseMarkerCrossed = true;
             if (host != null)
@@ -221,7 +348,7 @@ internal sealed class LeonNativeW870AimModule
             return;
         }
 
-        if (w870Pose is W870Pose.Shot or W870Pose.LastShot)
+        if (NativeW870ShotActive && activePoseWeapon is WeaponType.Shotgun or WeaponType.SpringfieldM1903)
         {
             PlayNativeW870Pose(W870Pose.Pump);
         }
@@ -258,8 +385,11 @@ internal sealed class LeonNativeW870AimModule
 
         Animator animator = owner.Animator;
         w870Pose = W870Pose.None;
+        hasActivePoseWeapon = false;
+        bool isCrouchSupportedLongGun = owner.CurrentWeaponType is WeaponType.Shotgun or WeaponType.SpringfieldM1903
+            or WeaponType.RiotGun or WeaponType.Stingray;
         if (owner.IsCrouchingState
-            && owner.CurrentWeaponType == WeaponType.Shotgun
+            && isCrouchSupportedLongGun
             && !owner.SupportsNativeLongGunCrouch
             && animator.HasState(LeonAnimatorDriver.LayerRifleCrouch, W870CrouchEnter))
         {
@@ -280,6 +410,17 @@ internal sealed class LeonNativeW870AimModule
         for (int i = 1; i < hashes.Length; i++)
         {
             hashes[i] = Animator.StringToHash(W870PoseName((W870Pose)i));
+        }
+
+        return hashes;
+    }
+
+    private static int[] CreateSpringfieldPoseHashes()
+    {
+        int[] hashes = new int[(int)W870Pose.DryFire + 1];
+        for (int i = 1; i < hashes.Length; i++)
+        {
+            hashes[i] = Animator.StringToHash(SpringfieldPoseName((W870Pose)i));
         }
 
         return hashes;
@@ -315,6 +456,8 @@ internal sealed class LeonNativeW870AimModule
         }
 
         w870Pose = pose;
+        hasActivePoseWeapon = true;
+        activePoseWeapon = owner.CurrentWeaponType;
         if (pose == W870Pose.Pump)
         {
             w870CaseMarkerCrossed = false;
@@ -322,13 +465,39 @@ internal sealed class LeonNativeW870AimModule
 
         w870RequestedProgress = progress;
         animator.SetLayerWeight(LeonAnimatorDriver.LayerAim, 0f);
-        animator.Play(W870PoseHashes[(int)pose], LeonAnimatorDriver.LayerRifleCrouch, progress);
+        int[] poseHashes = ActivePoseHashes;
+        if (activePoseWeapon is WeaponType.RiotGun or WeaponType.Stingray)
+        {
+            // 按秒过渡，避免七秒待机循环把开火和放枪过渡拖长。
+            float fade = 0.09f;
+            float offset = 0f;
+            if (pose is W870Pose.Shot or W870Pose.LastShot)
+            {
+                fade = 0.035f;
+            }
+            else if (pose is W870Pose.Carry or W870Pose.EmptyCarry)
+            {
+                fade = 0.18f;
+            }
+            else if (pose == W870Pose.ReverseRaise)
+            {
+                offset = progress * 0.4f;
+            }
+            else if (pose == W870Pose.ReverseLower)
+            {
+                offset = progress / 3f;
+            }
+            animator.CrossFadeInFixedTime(ResolvePoseHash(pose), fade, LeonAnimatorDriver.LayerRifleCrouch, offset);
+            return;
+        }
+        animator.Play(poseHashes[(int)pose], LeonAnimatorDriver.LayerRifleCrouch, progress);
     }
 
     private float ReadNativeW870PoseProgress()
     {
         AnimatorStateInfo state = owner.Animator.GetCurrentAnimatorStateInfo(LeonAnimatorDriver.LayerRifleCrouch);
-        if (state.shortNameHash != W870PoseHashes[(int)w870Pose])
+        int[] poseHashes = ActivePoseHashes;
+        if (state.shortNameHash != poseHashes[(int)w870Pose])
         {
             return w870RequestedProgress;
         }

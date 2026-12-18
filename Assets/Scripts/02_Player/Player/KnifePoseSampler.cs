@@ -336,7 +336,7 @@ public sealed class KnifePoseSampler : IDisposable
     }
 
     public void Apply(float deltaTime, float lowerBodySettle = 0f, float poseWeight = 1f, bool rightArmOnly = false,
-        float standingGuardRelease = -1f, bool guardTurning = false, bool guardStanding = false)
+        float standingGuardRelease = -1f, bool guardTurning = false, bool guardStanding = false, bool steadySlashHips = false)
     {
         CaptureUnderlyingPose();
         float weight = 1f;
@@ -359,8 +359,17 @@ public sealed class KnifePoseSampler : IDisposable
             if (standingGuardRelease >= 0f && guardStance[index])
             {
                 // 原地松键时逐帧追随正在播放的待机，骨盆和双腿不会再回弹到按键前的旧姿态。
+                Vector3 settledPosition = Vector3.Lerp(blendPositions[index], underlyingPositions[index], standingGuardRelease);
+                if (steadySlashHips && index == 0)
+                {
+                    // 骨盆是采样树根。保留纵向起伏，避免先追随旧待机的侧移再切回待机首帧。
+                    Transform parent = targets[index].parent;
+                    Vector3 shift = parent.TransformVector(settledPosition - blendPositions[index]);
+                    Vector3 lateral = Vector3.Project(shift, targetRoot.right);
+                    settledPosition -= parent.InverseTransformVector(lateral);
+                }
                 targets[index].SetLocalPositionAndRotation(
-                    Vector3.Lerp(blendPositions[index], underlyingPositions[index], standingGuardRelease),
+                    settledPosition,
                     Quaternion.Slerp(blendRotations[index], underlyingRotations[index], standingGuardRelease));
                 continue;
             }

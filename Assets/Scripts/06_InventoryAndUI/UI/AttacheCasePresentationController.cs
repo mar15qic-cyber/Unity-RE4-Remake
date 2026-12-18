@@ -430,6 +430,15 @@ public class AttacheCasePresentationController : MonoBehaviour
             }
 
             var config = configuration.Find(item.item.itemId);
+            if ((config == null || config.model == null) && item.item.worldModelPrefab != null)
+            {
+                config = new InventoryPresentationConfiguration.ItemPresentation();
+                config.itemIdentifier = item.item.itemId;
+                config.model = item.item.worldModelPrefab;
+                config.orientation = new Vector3(0f, 90f, 0f);
+                config.gridOccupancyRatio = 0.85f;
+            }
+
             if (config == null || config.model == null)
             {
                 Debug.LogError("缺少背包模型：" + item.item.displayName, this);
@@ -519,6 +528,7 @@ public class AttacheCasePresentationController : MonoBehaviour
             }
 
             // width（宽度）：使用位置：作为 Mathf.Min(float, float) 的参数。
+            InventoryPresentationConfiguration.ApplyWeaponOpticScopeVisual(instance.root, item.HasAttachedScope);
             PlaceItemModel(instance, item, widget);
             instance.root.SetActive(widget.gameObject.activeInHierarchy);
             UpdateCountText(item, widget);

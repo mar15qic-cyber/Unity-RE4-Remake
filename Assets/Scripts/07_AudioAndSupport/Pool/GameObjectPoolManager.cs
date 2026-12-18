@@ -298,6 +298,25 @@ public class GameObjectPoolManager : Singleton<GameObjectPoolManager>
     // ═══════════════════ 内部方法 ═══════════════════
     internal PrefabPool GetVisualPool(GameObject prefab) => GetOrCreatePool(prefab, false);
 
+    // 运行时挂点会随宿主销毁。按共享网格保留一份禁用模板，避免每次生成敌人都新建子池。
+    internal PrefabPool GetDetachedVisualPool(GameObject source, Mesh sharedMesh, int limit)
+    {
+        if (source == null || sharedMesh == null || poolRoot == null || limit < 1)
+        {
+            return null;
+        }
+        int key = sharedMesh.GetInstanceID();
+        if (!pools.TryGetValue(key, out var pool))
+        {
+            var template = Instantiate(source, poolRoot, false);
+            template.SetActive(false);
+            template.name = source.name + "_Detached";
+            pool = new PrefabPool(template, poolRoot, this, 0, limit, false, false);
+            pools.Add(key, pool);
+        }
+        return pool;
+    }
+
     private PrefabPool GetOrCreatePool(GameObject prefab, bool affectsNavigation = true)
     {
         int key = prefab.GetInstanceID();

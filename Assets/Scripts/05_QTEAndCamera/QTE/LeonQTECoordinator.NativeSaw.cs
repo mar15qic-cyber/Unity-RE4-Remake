@@ -23,7 +23,8 @@ public partial class LeonQTECoordinator
 
     internal bool OwnsNativeFailureDeath(int session)
     {
-        return session != 0 && session == activeSessionId && nativePair != null && phase == QTEPhase.FailureResult;
+        return session != 0 && session == activeSessionId && nativePair != null
+            && !nativePair.UseOrdinaryDeath && phase == QTEPhase.FailureResult;
     }
 
     internal bool IsNativePairPlayerRecovering => nativePair != null && nativePair.IsPlayerRecovering;
@@ -91,6 +92,144 @@ public partial class LeonQTECoordinator
         }
         playback = candidate;
         return true;
+    }
+
+    internal bool IsJawCapture => IsActive && activeKind == QTEKind.PlagaSwallow;
+
+    internal NativeQTECameraTracks JawCameraTracks
+    {
+        get
+        {
+            if (participant is VillagerQTEParticipant victim)
+            {
+                return victim.jawCameras;
+            }
+            return null;
+        }
+    }
+
+    private GridItem ReadJawKnife()
+    {
+        if (combat == null || combat.knifeModule == null || inputBridge == null || !inputBridge.HasKnifeEscapeBinding)
+        {
+            return null;
+        }
+        var knife = combat.knifeModule.SelectFrontGrabEscapeKnife();
+        if (knife == null || !combat.knifeModule.TryReadFrontGrabKnifeDamage(knife, out _))
+        {
+            return null;
+        }
+        return knife;
+    }
+
+    private bool TryPrepareJawStage(VillagerQTEParticipant target, bool counter, out NativePairPlayback playback)
+    {
+        playback = null;
+        string id = "6510";
+        // 6510 在第 260 帧交给死亡流程，原片保留到 370 帧。
+        int lastFrame = 260;
+        int contactFrame = 114;
+        var slave = target.jawFatalClip;
+        if (counter)
+        {
+            id = "6500";
+            // 6500 在第 209 帧释放玩家，提前释放目标的第 101 帧不结束反制。
+            lastFrame = 209;
+            contactFrame = 122;
+            slave = target.jawCounterClip;
+        }
+        var motion = target.jawMotion;
+        if (motion == null || target.jawCameras == null || slave == null || slave.frameRate != 60f
+            || slave.name != "Che3Aligned_" + id || slave.length * 60f < lastFrame - 0.01f
+            || !motion.TryGetNamedTrack("LeonPair_Plaga" + id, out var playerTrack)
+            || !motion.TryGetNamedTrack("GanadoPair_Plaga" + id, out var enemyTrack)
+            || playerTrack.clip.frameRate != 60f || target.jawCameras.Find(playerTrack.clip.name, 60) == null)
+        {
+            return false;
+        }
+        var stage = new NativePairPlayback.Stage(playerTrack, enemyTrack, lastFrame);
+        if (!stage.IsValid)
+        {
+            return false;
+        }
+        var pair = new NativePairPlayback(stage, default, default, 0, contactFrame, System.Array.Empty<int>(), true);
+        pair.PreserveFatalPose = !counter;
+        pair.SetStage(stage, transform, target.Root, SawPairBlend);
+        if (!NativePairStageHasClearance(pair, target, false, true))
+        {
+            return false;
+        }
+        playback = pair;
+        return true;
+    }
+
+    private void UpdateJawChoice()
+    {
+        if (Time.deltaTime <= 0f)
+        {
+            return;
+        }
+        int session = activeSessionId;
+        inputBridge.ObserveKnifeEscapeRelease();
+        remainingTime = Mathf.Max(0f, remainingTime - Time.deltaTime);
+        bool counter = pairedKnife != null && combat != null && combat.knifeModule != null
+            && combat.knifeModule.TryReadFrontGrabKnifeDamage(pairedKnife, out _);
+        if (!counter && remainingTime > 0f && ReadJawKnife() != null)
+        {
+            PublishProgress();
+            return;
+        }
+        if (participant is not VillagerQTEParticipant target || !TryPrepareJawStage(target, counter, out var pair))
+        {
+            Cancel(session, QTECancelReason.SpaceBlocked);
+            return;
+        }
+        nativePair = pair;
+        pair.BeginGraph(playerAnimator, participant.Animator);
+        if (!target.SampleJawPair(session, counter, 0f))
+        {
+            Cancel(session, QTECancelReason.AnimationInterrupted);
+            return;
+        }
+        if (counter)
+        {
+            SetAssassinationKnifeVisualIfNeeded(QTEKind.PlagaSwallow);
+            pendingResult = QTEResult.Success;
+            ChangePhase(QTEPhase.SuccessResult);
+        }
+        else
+        {
+            pendingResult = QTEResult.Failure;
+            ChangePhase(QTEPhase.FailureResult);
+        }
+    }
+
+    private void CommitJawContact(NativePairPlayback pair)
+    {
+        int session = activeSessionId;
+        if (pair.ContactSent || pair.SourceFrame < pair.ContactFrame - 0.001f
+            || participant is not VillagerQTEParticipant victim || victim.ActiveSessionId != session)
+        {
+            return;
+        }
+        pair.ContactSent = true;
+        if (phase == QTEPhase.FailureResult)
+        {
+            CommitBiteDamage(session);
+            return;
+        }
+        if (phase != QTEPhase.SuccessResult || !victim.IsAlive || combat == null || combat.knifeModule == null
+            || !combat.knifeModule.TryReadFrontGrabKnifeDamage(pairedKnife, out float damage)
+            || !combat.knifeModule.TryCommitFinisherCost(pairedKnife))
+        {
+            Cancel(session, QTECancelReason.PlayerUnavailable);
+            return;
+        }
+        if (activeSessionId == session && victim.IsAlive)
+        {
+            // 原生直接伤害指向宿主，是否致死由敌人生命模块决定。
+            victim.CommitPairedKnifeDamage(damage, victim.Root.position + Vector3.up * 1.4f);
+        }
     }
 
     private bool BeginNativePair(int session)
@@ -185,33 +324,10 @@ public partial class LeonQTECoordinator
 
     private void AdvanceRearHold(NativePairPlayback pair)
     {
-        if (!IsRearHelper(rearHelper) || rearHelper.HasPendingHit || rearHelper.IsNavigationTraversalProtected)
+        // 只允许会话开始时锁定的同伴参与，中途失效不替补。
+        if (!IsRearHelper(rearHelper))
         {
             rearHelper = null;
-            if (EnemyAIManager.HasInstance)
-            {
-                float bestDistance = 4f;
-                foreach (var actor in EnemyAIManager.Instance.StandingContactEnemies)
-                {
-                    if (actor == null || !actor.isActiveAndEnabled || !actor.IsCombatEngaged ||
-                        actor.IsDead || actor.IsQTEControlled || actor.HasPendingHit || actor.IsNavigationTraversalProtected ||
-                        actor.CurrentState != VillagerState.Chase && actor.CurrentState != VillagerState.Attack ||
-                        (actor.missionEnemyType != MissionEnemyType.Ganado && actor.missionEnemyType != MissionEnemyType.Sawman) ||
-                        participant.Root == actor.transform)
-                    {
-                        continue;
-                    }
-                    Vector3 offset = actor.transform.position - transform.position;
-                    if (Mathf.Abs(offset.y) > .45f || offset.magnitude >= bestDistance ||
-                        !actor.perceptionModule.HasClearLineToPlayer(false, bestDistance + .5f))
-                    {
-                        continue;
-                    }
-                    bestDistance = offset.magnitude;
-                    rearHelper = actor;
-                    rearHelperIdentity = actor.actionCoordinator.Identity;
-                }
-            }
         }
         if (!pair.EscapeQueued && remainingTime > 0f && config.rearDrainPerSecond > 0f)
         {
@@ -224,10 +340,13 @@ public partial class LeonQTECoordinator
                     && !controller.Health.IsDead && controller.Health.CurrentHealth <= drainDamage;
                 if (lethalDrain && pair.Fatal.IsValid)
                 {
-                    if (!TryFitStandingPairStage(pair, participant, pair.Fatal, SawPairBlend))
+                    if (!TryPlaceFatalStage(pair, pair.Fatal, SawPairBlend))
                     {
-                        pair.SetStage(pair.Fatal, transform, participant.Root, SawPairBlend);
+                        pair.UseOrdinaryDeath = true;
+                        controller.ApplyRearHoldDamage(drainDamage);
+                        return;
                     }
+                    pendingResult = QTEResult.Failure;
                     pair.HoldEnemyResultPose = true;
                     pair.BeginResult();
                     StopQTEStruggleLoop();
@@ -243,39 +362,88 @@ public partial class LeonQTECoordinator
                 }
             }
         }
-        if (!pair.EscapeQueued && inputBridge.IsEscapeHeld(activeSessionId))
+    }
+
+    private Vector3 escapeTravelAxis;
+
+    private void TrackEscapeImpact(Pose thrown)
+    {
+        if (!trackingThrow || !EnemyAIManager.HasInstance)
         {
-            float target = Mathf.Max(.1f, config.rearHoldSeconds);
-            float delta = Mathf.Min(Time.deltaTime, target - rearHoldElapsed, remainingTime);
-            if (delta > 0f)
-            {
-                rearHoldElapsed += delta;
-                int heldProgress = Mathf.FloorToInt(Mathf.Clamp01(rearHoldElapsed / target) * config.requiredPresses);
-                pressCount = Mathf.Max(heldProgress, rearEscapePresses);
-                if (IsActive && rearHoldElapsed >= target - .0001f)
-                {
-                    pair.QueueEscape();
-                }
-            }
+            return;
         }
+        Vector3 start = lastThrownPosition;
+        lastThrownPosition = thrown.position;
+        Vector3 step = Vector3.ProjectOnPlane(thrown.position - start, Vector3.up);
+        if (step.sqrMagnitude < .000001f || Vector3.Dot(step.normalized, escapeTravelAxis) < .12f ||
+            Vector3.Dot(thrown.position - transform.position, escapeTravelAxis) < .18f)
+        {
+            return;
+        }
+        foreach (var actor in EnemyAIManager.Instance.StandingContactEnemies)
+        {
+            if (actor == null || actor.transform == participant.Root || actor.IsDead || actor.IsQTEControlled ||
+                actor.IsNavigationTraversalProtected || actor.missionEnemyType != MissionEnemyType.Ganado ||
+                actor.combatModule == null || rearImpacts.Contains(actor))
+            {
+                continue;
+            }
+            Vector3 offset = actor.transform.position - start;
+            float travel = Mathf.Clamp01(Vector3.Dot(offset, step) / step.sqrMagnitude);
+            Vector3 separation = Vector3.ProjectOnPlane(offset - travel * step, Vector3.up);
+            if (Mathf.Abs(offset.y) > .85f || separation.sqrMagnitude > .82f * .82f ||
+                Vector3.Dot(offset, escapeTravelAxis) < -.15f || IsThrowBlocked(start, offset))
+            {
+                continue;
+            }
+            rearImpacts.Add(actor);
+            float lateral = Mathf.Abs(Vector3.Dot(Vector3.Cross(Vector3.up, escapeTravelAxis), offset));
+            VillagerQTEParticipant.ReceiveThrowImpact(actor, escapeTravelAxis, lateral < .53f, config.rearImpactDamage);
+        }
+    }
+
+    private bool IsThrowBlocked(Vector3 origin, Vector3 offset)
+    {
+        if (offset.sqrMagnitude < .000001f)
+        {
+            return false;
+        }
+        foreach (var hit in Physics.RaycastAll(origin + Vector3.up, offset.normalized, offset.magnitude,
+            config.clearanceMask, QueryTriggerInteraction.Ignore))
+        {
+            if (ContainsCollider(playerColliders, hit.collider) || ContainsCollider(participant.Colliders, hit.collider) ||
+                NavigationCollisionCache.Enemy(hit.collider) != null)
+            {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     public bool CommitRearHelperHit(VillagerController enemy, int session, float damage, Vector3 point, Vector3 normal)
     {
-        if (session != activeSessionId || !IsRearHelper(enemy) || nativePair == null || nativePair.EscapeQueued)
+        if (session != activeSessionId || phase != QTEPhase.WaitingForInput || !IsRearHelper(enemy) ||
+            nativePair == null || nativePair.EscapeQueued)
         {
             return false;
         }
+        if (remainingTime > 0f || enemy.HasPendingHit || enemy.IsNavigationTraversalProtected)
+        {
+            return false;
+        }
+        if (enemy.missionEnemyType == MissionEnemyType.Sawman)
+        {
+            sawAssistFatal = true;
+            damage = controller.Health.CurrentHealth;
+        }
+        pendingResult = QTEResult.Failure;
         rearHelperHit = true;
         damageCommitted = true;
         bool lethalHelper = controller != null && controller.Health != null
             && !controller.Health.IsDead && damage > 0f && controller.Health.CurrentHealth <= damage;
-        if (lethalHelper && nativePair.Fatal.IsValid)
+        if (lethalHelper && nativePair.Fatal.IsValid && TryPlaceFatalStage(nativePair, nativePair.Fatal, SawPairBlend))
         {
-            if (!TryFitStandingPairStage(nativePair, participant, nativePair.Fatal, SawPairBlend))
-            {
-                nativePair.SetStage(nativePair.Fatal, transform, participant.Root, SawPairBlend);
-            }
             nativePair.HoldEnemyResultPose = true;
             nativePair.BeginResult();
             StopQTEStruggleLoop();
@@ -284,7 +452,7 @@ public partial class LeonQTECoordinator
         controller.ApplyRearHoldDamage(damage);
         if (enemy.TryGetComponent<EnemyHeldWeapon>(out var weapon) && weapon.IsHeld)
         {
-            ChapterOneEffects.TryPlay(ChapterOneEffect.SlashBlood, point, normal);
+            ChapterOneEffects.TryPlay(ChapterOneEffect.PlayerHitBlood, point, normal);
             weapon.PlayHitAudio(point);
         }
         else
@@ -336,6 +504,22 @@ public partial class LeonQTECoordinator
         }
         else if (activeKind == QTEKind.FrontGrab || activeKind == QTEKind.RearGrab)
         {
+            if (activeKind == QTEKind.RearGrab && phase == QTEPhase.WaitingForInput &&
+                rearHelper != null && remainingTime > 0f && !pair.EscapeQueued)
+            {
+                Vector3 toward = Vector3.ProjectOnPlane(rearHelper.transform.position - playerPose.position, Vector3.up);
+                float turn = Mathf.Clamp(Vector3.SignedAngle(playerPose.rotation * Vector3.forward, toward, Vector3.up),
+                    -38f * Time.deltaTime, 38f * Time.deltaTime);
+                Quaternion delta = Quaternion.AngleAxis(turn, Vector3.up);
+                Vector3 rotated = playerPose.position + delta * (enemyPose.position - playerPose.position);
+                if ((ResolveRearEscapeStep(participant.Root.position, rotated) - rotated).sqrMagnitude < .0001f)
+                {
+                    pair.TurnHold(playerPose.position, delta);
+                    playerPose.rotation = delta * playerPose.rotation;
+                    enemyPose.rotation = delta * enemyPose.rotation;
+                    enemyPose.position = rotated;
+                }
+            }
             playerPose.position = ResolveRearEscapeStep(transform.position, playerPose.position);
             enemyPose.position = ResolveRearEscapeStep(participant.Root.position, enemyPose.position);
         }
@@ -356,6 +540,11 @@ public partial class LeonQTECoordinator
             Cancel(session, QTECancelReason.AnimationInterrupted);
             return;
         }
+        if (trackingThrow && phase == QTEPhase.SuccessResult)
+        {
+            PresentRearRelease(pair);
+            TrackEscapeImpact(enemyPose);
+        }
         if (supportsSurvivorRelease && pair.SurvivorRecoilTriggered && !survivorRecoilAnimatorStarted)
         {
             survivorRecoilAnimatorStarted = true;
@@ -370,6 +559,21 @@ public partial class LeonQTECoordinator
             }
         }
         pair.Present();
+        if (activeKind == QTEKind.PlagaSwallow)
+        {
+            bool counter = phase == QTEPhase.SuccessResult;
+            if (participant is not VillagerQTEParticipant target
+                || !target.SampleJawPair(session, counter, pair.SourceFrame / pair.FrameRate))
+            {
+                Cancel(session, QTECancelReason.AnimationInterrupted);
+                return;
+            }
+            if (pair.Finished && pair.ContactSent)
+            {
+                CompleteNativePair(counter);
+            }
+            return;
+        }
         if (activeKind == QTEKind.FrontGrab && phase == QTEPhase.FailureResult &&
             participant.Root.TryGetComponent<NativeActionAudio>(out var villagerAudio))
         {
@@ -442,8 +646,24 @@ public partial class LeonQTECoordinator
             bool resultReady = pair.Finished;
             if (grab)
             {
-                remainingTime = Mathf.Max(0f, remainingTime - Time.deltaTime);
+                remainingTime = Mathf.Max(0f, (pair.Guard.finalFrame - pair.SourceFrame) / pair.FrameRate);
                 resultReady = remainingTime <= 0f || pair.EscapeQueued && pair.Finished;
+                if (activeKind == QTEKind.RearGrab)
+                {
+                    if (pair.EscapeQueued)
+                    {
+                        resultReady = pair.Finished;
+                    }
+                    else if (remainingTime <= 0f && IsRearHelper(rearHelper))
+                    {
+                        // 截止后仅等待真实接触，不再接收输入，也不补算协攻。
+                        if (rearContactDeadline <= 0f)
+                        {
+                            rearContactDeadline = Time.time + .45f;
+                        }
+                        resultReady = Time.time >= rearContactDeadline;
+                    }
+                }
                 if (activeKind == QTEKind.FrontGrab && frontGrabChoice == FrontGrabChoice.Manual)
                 {
                     // 已达标的手动挣脱等待下一个动作衔接点，计时到零也不改判。
@@ -482,6 +702,11 @@ public partial class LeonQTECoordinator
         var pair = nativePair;
         if (pair == null || frontGrabChoice == FrontGrabChoice.Knife)
         {
+            return;
+        }
+        if (activeKind == QTEKind.PlagaSwallow)
+        {
+            CommitJawContact(pair);
             return;
         }
         UpdateSawAppearance(pair);
@@ -532,12 +757,30 @@ public partial class LeonQTECoordinator
             if (session == activeSessionId && activeKind == QTEKind.FrontGrab)
             {
                 CommitBiteDamage(session);
-                if (session == activeSessionId && controller.Health.IsDead)
+                if (session == activeSessionId && controller.Health.IsDead && !pair.IsPlayingFatalFailure)
                 {
                     pair.HoldDownedPlayerAtFrame(FrontGrabDownedFrame);
                 }
             }
         }
+    }
+
+    private void PresentRearRelease(NativePairPlayback pair)
+    {
+        if (activeKind != QTEKind.RearGrab || pair.ContactVfxPlayed)
+        {
+            return;
+        }
+        // 背抱挣脱时左手先回摆，随后才是抱摔。只消费本会话的姿态，不改变接触判定。
+        Transform hand = GetPlayerBone(HumanBodyBones.LeftHand);
+        Transform head = AnimatorBoneBindings.Resolve(participant.Animator, HumanBodyBones.Head);
+        if (hand == null || head == null || (hand.position - head.position).sqrMagnitude > .37f * .37f)
+        {
+            return;
+        }
+        Vector3 outward = Vector3.Cross(escapeTravelAxis, Vector3.up) + .68f * Vector3.up;
+        Vector3 contact = Vector3.Lerp(head.position, hand.position, .2f);
+        pair.ContactVfxPlayed = ChapterOneEffects.TryPlay(ChapterOneEffect.GrabReleaseBlood, contact, outward);
     }
 
     private void PresentNativeFrontGrabLanding(NativePairPlayback pair)
@@ -574,6 +817,21 @@ public partial class LeonQTECoordinator
         var resultPhase = QTEPhase.FailureResult;
         if (escaped)
         {
+            if (activeKind == QTEKind.RearGrab || (activeKind == QTEKind.FrontGrab && frontGrabChoice == FrontGrabChoice.Manual))
+            {
+                escapeTravelAxis = Vector3.ProjectOnPlane(transform.forward, Vector3.up).normalized;
+                if (activeKind == QTEKind.FrontGrab)
+                {
+                    // 正面挣脱过渡时角色根朝向可能反转，以双方站位确定踢出方向。
+                    Vector3 outward = Vector3.ProjectOnPlane(participant.Root.position - transform.position, Vector3.up);
+                    if (outward.sqrMagnitude > .0001f)
+                    {
+                        escapeTravelAxis = outward.normalized;
+                    }
+                }
+                trackingThrow = true;
+                lastThrownPosition = participant.Root.position;
+            }
             stage = pair.Escape;
             blend = SawPairBlend;
             pendingResult = QTEResult.Success;
@@ -582,55 +840,8 @@ public partial class LeonQTECoordinator
 
         if (!escaped && activeKind == QTEKind.RearBiteNeck)
         {
-            float timeoutDamage = 0f;
-            if (!rearHelperHit && !damageCommitted)
-            {
-                timeoutDamage = config.biteDamage;
-                if (activeVariant != null && activeVariant.failureDamage > 0f)
-                {
-                    timeoutDamage = activeVariant.failureDamage;
-                }
-            }
-
-            bool willDie = controller != null && controller.Health != null && controller.Health.IsDead;
-            if (!willDie && timeoutDamage > 0f && controller != null && controller.Health != null)
-            {
-                willDie = controller.Health.CurrentHealth <= timeoutDamage;
-            }
-
-            if (willDie && pair.Fatal.IsValid)
-            {
-                if (!TryFitStandingPairStage(pair, participant, pair.Fatal, SawPairBlend))
-                {
-                    pair.SetStage(pair.Fatal, transform, participant.Root, SawPairBlend);
-                }
-                pair.HoldEnemyResultPose = true;
-                pair.BeginResult();
-                StopQTEStruggleLoop();
-                if (phase != resultPhase)
-                {
-                    ChangePhase(resultPhase);
-                }
-                if (timeoutDamage > 0f)
-                {
-                    damageCommitted = true;
-                    controller.ApplyRearHoldDamage(timeoutDamage);
-                }
-                return;
-            }
-
-            if (timeoutDamage > 0f)
-            {
-                int sessionBeforeDamage = activeSessionId;
-                damageCommitted = true;
-                controller.ApplyRearHoldDamage(timeoutDamage);
-                if (activeSessionId != sessionBeforeDamage || !IsActive)
-                {
-                    return;
-                }
-            }
-
-            bool hasNativeFailure = pair.Failure.IsValid && pair.Failure.player != pair.Guard.player;
+            // 协攻缺席或落空时只保留角力消耗，不追加虚构的接触。
+            bool hasNativeFailure = rearHelperHit && pair.Failure.IsValid && pair.Failure.player != pair.Guard.player;
             if (hasNativeFailure)
             {
                 if (!TryFitStandingPairStage(pair, participant, pair.Failure, SawPairBlend))
@@ -659,7 +870,35 @@ public partial class LeonQTECoordinator
         }
 
         bool stageClear;
-        if (activeKind == QTEKind.ChainsawExecution)
+        bool lethalFailure = !escaped && controller != null && controller.Health != null
+            && (activeKind == QTEKind.ChainsawExecution || activeKind == QTEKind.FrontGrab)
+            && controller.Health.CurrentHealth <= ResolveFailureDamage();
+        if (lethalFailure)
+        {
+            if (activeKind == QTEKind.FrontGrab && pair.Fatal.IsValid)
+            {
+                stage = pair.Fatal;
+            }
+            stageClear = TryPlaceFatalStage(pair, stage, blend);
+            if (!stageClear)
+            {
+                // 不平移角色寻找演出空间，仍经过失败会话的一次性伤害许可。
+                int session = activeSessionId;
+                pair.UseOrdinaryDeath = true;
+                StopQTEStruggleLoop();
+                ChangePhase(QTEPhase.FailureResult);
+                if (session == activeSessionId && nativePair == pair)
+                {
+                    CommitBiteDamage(session);
+                }
+                if (session == activeSessionId && nativePair == pair)
+                {
+                    Cancel(session, QTECancelReason.SpaceBlocked);
+                }
+                return;
+            }
+        }
+        else if (activeKind == QTEKind.ChainsawExecution)
         {
             stageClear = TryFitStandingPairStage(pair, participant, stage, blend);
         }
@@ -682,9 +921,18 @@ public partial class LeonQTECoordinator
             Cancel(activeSessionId, QTECancelReason.SpaceBlocked);
             return;
         }
+        if (lethalFailure && activeKind == QTEKind.FrontGrab && pair.IsPlayingFatalFailure)
+        {
+            pair.HoldEnemyResultPose = true;
+        }
         if (escaped && activeKind == QTEKind.FrontGrab && frontGrabChoice == FrontGrabChoice.Manual)
         {
             pair.SuccessContactFrame = FrontGrabManualContactFrame;
+        }
+        if (escaped && activeKind == QTEKind.RearGrab)
+        {
+            // 摔落后直接交给地面起身轨道，玩家淡出时不能露出敌人的站立底层。
+            pair.HoldEnemyResultPose = true;
         }
         pair.BeginResult();
         if (activeKind == QTEKind.ChainsawExecution)
@@ -727,7 +975,8 @@ public partial class LeonQTECoordinator
 
         bool RearEscapeStepIsClear(Vector3 destination)
         {
-            return !IsPairingSpaceBlocked(destination, participant)
+            // 踢飞和抱摔沿动作轨迹扫掠人群，静态墙体仍由胶囊检测阻挡。
+            return !IsPairingSpaceBlocked(destination, participant, trackingThrow)
                 && IsGroundFinisherMotionClear(from, destination, participant);
         }
     }
@@ -764,6 +1013,51 @@ public partial class LeonQTECoordinator
         return false;
     }
 
+    private bool TryPlaceFatalStage(NativePairPlayback pair, NativePairPlayback.Stage stage, float blend)
+    {
+        pair.SetStage(stage, transform, participant.Root, blend);
+        Vector3 playerFoot = pair.PlayerStart.position;
+        Vector3 enemyFoot = pair.EnemyStart.position;
+        if (Mathf.Abs(playerFoot.y - enemyFoot.y) > 0.12f)
+        {
+            return false;
+        }
+
+        return HasLevelFooting(transform.position) && HasLevelFooting(participant.Root.position)
+            && HasLevelFooting(playerFoot) && HasLevelFooting(enemyFoot)
+            && IsStandingPairStageClear(pair, participant);
+    }
+
+    private bool HasLevelFooting(Vector3 center)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            Vector3 offset = Quaternion.Euler(0f, i * 90f, 0f) * Vector3.forward * 0.32f;
+            Vector3 origin = center + offset + Vector3.up * 0.35f;
+            bool supported = false;
+            foreach (RaycastHit hit in Physics.RaycastAll(origin, Vector3.down, 0.7f,
+                config.clearanceMask, QueryTriggerInteraction.Ignore))
+            {
+                if (hit.collider.attachedRigidbody != null)
+                {
+                    continue;
+                }
+                if (hit.normal.y < 0.97f || Mathf.Abs(hit.point.y - center.y) > 0.11f)
+                {
+                    return false;
+                }
+                supported = true;
+            }
+
+            if (!supported)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     private bool IsStandingPairStageClear(NativePairPlayback pair, IEnemyQTEParticipant target)
     {
         return PairStartHasSupport(pair.PlayerStart.position) && PairStartHasSupport(pair.EnemyStart.position)
@@ -786,7 +1080,7 @@ public partial class LeonQTECoordinator
     private bool NativePairStageHasClearance(NativePairPlayback pair, IEnemyQTEParticipant target,
         bool groundFinisher = false, bool sweepMotion = false)
     {
-        if (!NativePairHasClearance(pair.PlayerStart, pair.EnemyStart, target, groundFinisher))
+        if (!NativePairHasClearance(pair.PlayerStart, pair.EnemyStart, target, groundFinisher || trackingThrow))
         {
             return false;
         }
@@ -809,7 +1103,7 @@ public partial class LeonQTECoordinator
         for (int index = 1; index <= checks; index++)
         {
             pair.ReadPosesAt(duration * index / checks, out var playerPose, out var enemyPose);
-            if (!NativePairHasClearance(playerPose, enemyPose, target, groundFinisher)
+            if (!NativePairHasClearance(playerPose, enemyPose, target, groundFinisher || trackingThrow)
                 || (groundFinisher || sweepMotion) && (!IsGroundFinisherMotionClear(previousPlayerPosition, playerPose.position, target)
                     || !IsGroundFinisherMotionClear(previousEnemyPosition, enemyPose.position, target)))
             {
@@ -855,16 +1149,6 @@ public partial class LeonQTECoordinator
             return;
         }
 
-        // 补刀已提交死亡时，把最后的原版敌人姿势交给表现组件持有，避免回到站立控制器。
-        if (activeKind == QTEKind.GroundFinisher && assassinationCommitted
-            && participant is VillagerQTEParticipant corpse && !corpse.IsAlive && corpse.Root != null)
-        {
-            var presenter = corpse.Root.GetComponent<EnemyAnimationAdapter>();
-            if (presenter != null)
-            {
-                presenter.PresentNativeCombat(pair.EnemyClip, pair.SourceFrame / pair.FrameRate);
-            }
-        }
         if (!keepPlayerDeathPose)
         {
             ClearSawAppearance();
@@ -1011,7 +1295,9 @@ public partial class LeonQTECoordinator
         }
         public bool GroundVfxPlayed { get; set; }
         public bool ContactVfxPlayed { get; set; }
+        public bool UseOrdinaryDeath { get; set; }
         public bool ContactSent { get; set; }
+        public bool PreserveFatalPose { get; set; }
         public bool HoldEnemyResultPose { get; set; }
         public int SurvivorReleaseFrame { get; set; }
         public int SurvivorPlayerExitFrame { get; set; }
@@ -1111,6 +1397,12 @@ public partial class LeonQTECoordinator
             Vector3 halfOffset = facing * (nativeOffset * 0.5f);
             PlayerStart = new Pose(center - halfOffset, facing);
             EnemyStart = new Pose(center + halfOffset, facing);
+        }
+
+        public void TurnHold(Vector3 pivot, Quaternion delta)
+        {
+            PlayerStart = new Pose(pivot + delta * (PlayerStart.position - pivot), delta * PlayerStart.rotation);
+            EnemyStart = new Pose(pivot + delta * (EnemyStart.position - pivot), delta * EnemyStart.rotation);
         }
 
         public void TranslateStage(Vector3 offset)
@@ -1358,7 +1650,7 @@ public partial class LeonQTECoordinator
         public void Present()
         {
             float outputWeight = BlendWeight;
-            if (SingleShot && ContactSent)
+            if (SingleShot && ContactSent && !PreserveFatalPose)
             {
                 outputWeight = Mathf.SmoothStep(0f, 1f, (ReadEffectiveEndFrame() / FrameRate - time) / SawPairBlend);
             }

@@ -32,6 +32,10 @@ public partial class VillagerQTEParticipant
 
     internal bool CanWindupGrab(LeonController player, QTEKind kind)
     {
+        if (controller != null && controller.BlocksUnarmedGrab)
+        {
+            return false;
+        }
         if (controller == null || controller.combatModule == null || controller.combatModule.NativeCombatProfile == null)
         {
             return CanStart(player, kind, out _);

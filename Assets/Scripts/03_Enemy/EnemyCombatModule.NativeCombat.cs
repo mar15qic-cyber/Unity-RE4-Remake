@@ -38,6 +38,9 @@ public sealed partial class EnemyCombatModule
     private AnimationClip pendingFollowUpRiseClip;
     private bool nativeCombatContinuationResumeChase;
     private NativeCombatPhase nativeCombatPhase;
+    [Header("原生动作轨迹诊断")]
+    [Tooltip("场景视图显示源位移（绿）、实际位移（蓝）、受阻（黄）和提交失败（红）。")]
+    [SerializeField] private bool showNativeMotionTrace;
     private ChapterOnePairMotion.Track nativeCombatTrack;
     private ActionHandle nativeCombatAction;
     private float nativeCombatTime;
@@ -271,6 +274,47 @@ public sealed partial class EnemyCombatModule
         || nativeCombatPhase == NativeCombatPhase.DyingEntry || nativeCombatPhase == NativeCombatPhase.DyingLoop
         || nativeCombatPhase == NativeCombatPhase.Reviving && IsRevivalPoseNearGround());
 
+    private void InterruptRevivalOnHeavyHit(Vector3 source)
+    {
+        if (IsQTEControlled || IsDead || host.IsNavigationTraversalProtected || nativePairSuspended)
+        {
+            return;
+        }
+        var life = HealthModule.LifePhase;
+        bool entering = life == EnemyLifePhase.Dying && nativeCombatPhase == NativeCombatPhase.DyingEntry;
+        bool rising = life == EnemyLifePhase.Reviving && nativeCombatPhase == NativeCombatPhase.Reviving;
+        if (!entering && !rising)
+        {
+            return;
+        }
+        long revision = HealthModule.LifeRevision;
+        if (revision != RevivalModule.ActiveLifeRevision)
+        {
+            return;
+        }
+        if (rising && !IsRevivalPoseNearGround())
+        {
+            // 已离地时必须经过实际倒地和着地过程，不能瞬切回地面。
+            if (BeginNativeKnockdown(source, true))
+            {
+                RevivalModule.InterruptReviving(revision);
+            }
+            return;
+        }
+        string motion = EnemyRevivalModule.ResolveDyingLoopMotion(nativeDownFaceUp);
+        if (!TryReadNativeCombatTrack(motion, out var track))
+        {
+            return;
+        }
+        if (rising && !RevivalModule.InterruptReviving(revision))
+        {
+            return;
+        }
+        host.ReleaseWeaponForTransformation();
+        nativeCombatOrientation = transform.rotation * Quaternion.Inverse(track.Sample(0f).rotation);
+        SetNativeCombatTrack(track, NativeCombatPhase.DyingLoop, 0.08f);
+    }
+
     private bool IsRevivalPoseNearGround()
     {
         if (nativeCombatTrack != null && nativeCombatTrack.clip != null)
@@ -438,7 +482,7 @@ public sealed partial class EnemyCombatModule
 
     internal bool TryBeginGrabAttack(LeonController player, QTEKind kind)
     {
-        if (NativeCombatActive || player == null || IsDead || IsQTEControlled || host.IsNavigationTraversalProtected
+        if (NativeCombatActive || player == null || IsDead || IsQTEControlled || host.BlocksUnarmedGrab || host.IsNavigationTraversalProtected
             || HealthModule.LifePhase == EnemyLifePhase.Dying || HealthModule.LifePhase == EnemyLifePhase.Reviving)
         {
             return false;
@@ -513,7 +557,7 @@ public sealed partial class EnemyCombatModule
         {
             return true;
         }
-        return BeginNativeKnockdown(source, false, travelScale, true, kneelSide);
+        return BeginNativeKnockdown(source, false, travelScale, true, kneelSide, releaseWeapon: true);
     }
 
     internal bool TryBeginDominoKnockdown(Vector3 source, Vector3 travelDirection, float travelScale, int dominoDepth, float impactDamage)
@@ -575,7 +619,7 @@ public sealed partial class EnemyCombatModule
     }
 
     private bool BeginNativeKnockdown(Vector3 source, bool dying, float travelScale = 1f, bool fromKick = false, int kneelSide = 0,
-        Vector3 travelDirectionOverride = default, bool redirectTravel = false, int dominoDepth = 0)
+        Vector3 travelDirectionOverride = default, bool redirectTravel = false, int dominoDepth = 0, bool releaseWeapon = false)
     {
         Vector3 local = transform.InverseTransformDirection(source - transform.position);
         string motion = "Native_1015";
@@ -624,6 +668,10 @@ public sealed partial class EnemyCombatModule
             return false;
         }
         nativeCombatAction = handle;
+        if (releaseWeapon && missionEnemyType == MissionEnemyType.Ganado && !host.IsPhaseFourPlagaActive)
+        {
+            host.ReleaseWeaponForTransformation();
+        }
         nativeCombatOrientation = transform.rotation * Quaternion.Inverse(track.Sample(0f).rotation);
         nativeKnockdownTravelScale = travelScale;
         nativeKickKnockdown = fromKick;
@@ -910,11 +958,15 @@ public sealed partial class EnemyCombatModule
         SetNativeCombatTrack(track, NativeCombatPhase.Rising);
     }
 
-    private void SetNativeCombatTrack(ChapterOnePairMotion.Track track, NativeCombatPhase phase)
+    private void SetNativeCombatTrack(ChapterOnePairMotion.Track track, NativeCombatPhase phase, float entryBlendSeconds = 0f)
     {
         if (phase == NativeCombatPhase.GrabRecovery && nativeCombatPhase == NativeCombatPhase.Grab)
         {
             AnimationPresenter.BlendMissedGrab(track.clip);
+        }
+        else if (phase == NativeCombatPhase.Grab && HealthModule.LifePhase == EnemyLifePhase.Revived)
+        {
+            AnimationPresenter.BlendRevivedGaitExit(track.clip);
         }
         nativeCombatPhase = phase;
         nativeCombatTrack = track;
@@ -929,7 +981,6 @@ public sealed partial class EnemyCombatModule
         {
             nativeFallLandingTime = ReadNativeFallLandingTime(track);
         }
-        float entryBlendSeconds = 0f;
         if (phase == NativeCombatPhase.Falling)
         {
             entryBlendSeconds = 0.08f;
@@ -1013,19 +1064,15 @@ public sealed partial class EnemyCombatModule
         {
             return true;
         }
-        float speed = 1f;
-        if (nativeCombatTrack.clip.name == "Native_2190")
-        {
-            speed = 1.42f;
-        }
         float previousTime = nativeCombatTime;
-        nativeCombatTime = Mathf.Min(nativeCombatTime + Time.deltaTime * speed, nativeCombatTrack.clip.length);
+        nativeCombatTime = Mathf.Min(nativeCombatTime + Time.deltaTime, nativeCombatTrack.clip.length);
         if (nativeCombatPhase == NativeCombatPhase.DyingEntry || nativeCombatPhase == NativeCombatPhase.DyingLoop || nativeCombatPhase == NativeCombatPhase.Reviving)
         {
             PlayRevivalMarkers(previousTime, nativeCombatTime);
         }
         Pose sample = nativeCombatTrack.Sample(nativeCombatTime);
         Vector3 displacement = nativeCombatOrientation * (sample.position - nativeCombatPreviousSample.position);
+        Vector3 sourceDelta = displacement;
         Vector3 planar = Vector3.ProjectOnPlane(displacement, Vector3.up);
         if (nativeRedirectKnockdownTravel && (nativeCombatPhase == NativeCombatPhase.Falling || nativeCombatPhase == NativeCombatPhase.Landing)
             && nativeKickTravelDirection.sqrMagnitude > .001f)
@@ -1057,7 +1104,23 @@ public sealed partial class EnemyCombatModule
         }
         Quaternion facing = nativeCombatOrientation * sample.rotation;
         bool findingLanding = nativeCombatPhase == NativeCombatPhase.Falling || nativeCombatPhase == NativeCombatPhase.Landing;
+        Vector3 startPosition = transform.position;
         bool moved = host.CommitNativeCombatMotion(nativeCombatAction, displacement, facing, lift, findingLanding, out bool onSupport, out VillagerController.NativeWallContactInfo wallContact);
+        if (showNativeMotionTrace && Debug.isDebugBuild)
+        {
+            Vector3 origin = startPosition + Vector3.up * .05f;
+            Vector3 actual = transform.position + Vector3.up * .05f;
+            Debug.DrawLine(origin, origin + sourceDelta, Color.green, 2f);
+            Debug.DrawLine(origin, actual, Color.blue, 2f);
+            if (wallContact.hitWall)
+            {
+                Debug.DrawLine(actual, origin + displacement, Color.yellow, 2f);
+            }
+            else if (!moved)
+            {
+                Debug.DrawLine(actual, origin + displacement, Color.red, 2f);
+            }
+        }
         nativeCombatPreviousSample = sample;
         bool hitRearAllyThisFrame = false;
         if (nativeCombatPhase == NativeCombatPhase.Falling && nativeKnockdownDominoDepth < 2)
@@ -1174,6 +1237,10 @@ public sealed partial class EnemyCombatModule
             if ((onSupport && nativeCombatTime >= nativeFallLandingTime)
                 || nativeCombatTime >= nativeFallLandingTime + 0.75f)
             {
+                if (onSupport && AudioManager.HasInstance)
+                {
+                    AudioManager.Instance.PlayBodyGround(transform, false, Physics.DefaultRaycastLayers);
+                }
                 AdvanceNativeCombatPhase();
             }
             return true;
@@ -1276,6 +1343,10 @@ public sealed partial class EnemyCombatModule
         }
         else if (nativeCombatPhase == NativeCombatPhase.Landing)
         {
+            if (AudioManager.HasInstance && host.HasPhysicalEnemySupport())
+            {
+                AudioManager.Instance.PlayBodyGround(transform, true, Physics.DefaultRaycastLayers);
+            }
             string motion = "Native_3001";
             NativeCombatPhase next = NativeCombatPhase.Down;
             if (nativeDownFaceUp)
@@ -1291,6 +1362,7 @@ public sealed partial class EnemyCombatModule
         }
         else if (nativeCombatPhase == NativeCombatPhase.DyingEntry)
         {
+            host.ReleaseWeaponForTransformation();
             string motion = EnemyRevivalModule.ResolveDyingLoopMotion(nativeDownFaceUp);
             SwitchNativeCombatTrack(motion, NativeCombatPhase.DyingLoop);
         }
@@ -1344,11 +1416,14 @@ public sealed partial class EnemyCombatModule
         {
             if (nativeCombatPhase == NativeCombatPhase.Reviving)
             {
-                if (RevivalModule.TryCompleteRevival(maxHealth))
+                if (RevivalModule.TryCompleteRevival())
                 {
                     bodyTechniquePoise = Vector3.zero;
                     accumulatedPoiseDamage = 0f;
                     UpdateHealthAnimationParameter();
+                    CancelNativeCombat(true);
+                    AnimationPresenter.PresentRevivalExit();
+                    return;
                 }
             }
             CancelNativeCombat(true);
@@ -1357,7 +1432,7 @@ public sealed partial class EnemyCombatModule
 
     private void CheckNativeGrabContact()
     {
-        if (!HasGrabWindup || nativeGrabContactChecked || nativeGrabTarget == null
+        if (!HasGrabWindup || nativeGrabContactChecked || nativeGrabTarget == null || host.BlocksUnarmedGrab
             || nativeGrabTarget.currentState == LeonState.Dead || IsDead || IsQTEControlled)
         {
             return;

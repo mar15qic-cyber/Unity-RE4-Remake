@@ -6,7 +6,18 @@ public partial class WeaponBase
     private Transform nativeCaseJoint;
     private bool resolvedNativeCaseJoint;
     private bool shotgunCasePending;
+    private bool springfieldCasePending;
     private int pendingMuzzleFlashes;
+    private bool springfieldBoltSoundPending;
+    private int springfieldMechanismState;
+    private static readonly int SpringfieldShotState = Animator.StringToHash("Aim_Fire");
+    private static readonly int SpringfieldBoltCycleState = Animator.StringToHash("Aim_Fire_after");
+    private static readonly int SpringfieldIdleState = Animator.StringToHash("Idle_Loop");
+    private static readonly int SpringfieldAimState = Animator.StringToHash("Aim_Loop");
+    private static readonly int SpringfieldEquipState = Animator.StringToHash("Put_Out");
+    private static readonly int SpringfieldReloadStartState = Animator.StringToHash("Reload_Start");
+    private static readonly int SpringfieldReloadLoopState = Animator.StringToHash("Reload_Loop");
+    private static readonly int SpringfieldReloadEndState = Animator.StringToHash("Reload_End");
 
     private void PlayChapterOneShotEffects()
     {
@@ -27,9 +38,19 @@ public partial class WeaponBase
                     new Vector3(0f, 0.03f, 0f), new Vector3(0.4932974f, 0.5422038f, -0.6891291f) * 3f,
                     new Vector3(50f, -100f, 0f));
                 break;
+            case WeaponType.RiotGun:
+                shotgunCasePending = true;
+                PlayChapterOnePumpCase();
+                break;
             case WeaponType.Shotgun:
                 shotgunCasePending = true;
                 break;
+            case WeaponType.SpringfieldM1903:
+                springfieldCasePending = true;
+                springfieldBoltSoundPending = true;
+                PlaySpringfieldMechanismState(SpringfieldShotState, 0f, false);
+                break;
+            case WeaponType.Stingray:
             case WeaponType.Rifle:
                 ChapterOneEffects.PlayCase(ChapterOneEffect.RifleCase, GetNativeCaseJoint(),
                     new Vector3(0f, 0f, -0.03f), new Vector3(0.7005645f, 0.5088375f, -0.5087862f) * 2f,
@@ -53,10 +74,13 @@ public partial class WeaponBase
             case WeaponType.Pistol:
                 kind = ChapterOneEffect.PistolMuzzle;
                 break;
+            case WeaponType.RiotGun:
             case WeaponType.Shotgun:
                 kind = ChapterOneEffect.ShotgunMuzzle;
                 break;
+            case WeaponType.Stingray:
             case WeaponType.Rifle:
+            case WeaponType.SpringfieldM1903:
                 kind = ChapterOneEffect.RifleMuzzle;
                 break;
             default:
@@ -84,6 +108,98 @@ public partial class WeaponBase
     internal void CancelChapterOnePumpCase()
     {
         shotgunCasePending = false;
+    }
+
+    internal void SampleSpringfieldBoltCycle(float progress)
+    {
+        PlaySpringfieldMechanismState(SpringfieldBoltCycleState, progress, true);
+
+        // 0510 和 0513 都是 78 帧，枪身与人物以同一个相位推进。
+        if (springfieldBoltSoundPending && progress >= 5f / 78f)
+        {
+            springfieldBoltSoundPending = false;
+            if (WeaponAudioRef != null)
+            {
+                WeaponAudioRef.PlayActionMarker(VisualMarker.ReloadMechanism);
+            }
+        }
+
+        if (springfieldCasePending && progress >= 22f / 78f)
+        {
+            springfieldCasePending = false;
+            ChapterOneEffects.PlayCase(ChapterOneEffect.RifleCase, GetNativeCaseJoint(),
+                new Vector3(0f, 0f, -0.03f), new Vector3(0.7005645f, 0.5088375f, -0.5087862f) * 2f,
+                Vector3.zero);
+        }
+    }
+
+    internal void FinishSpringfieldBoltCycle()
+    {
+        if (springfieldMechanismState == SpringfieldBoltCycleState)
+        {
+            CancelSpringfieldFireCycle();
+        }
+    }
+
+    internal void CancelSpringfieldFireCycle()
+    {
+        springfieldCasePending = false;
+        springfieldBoltSoundPending = false;
+        SetSpringfieldMechanismAim(false);
+    }
+
+    internal void SetSpringfieldMechanismAim(bool aim)
+    {
+        int state = SpringfieldIdleState;
+        if (aim)
+        {
+            state = SpringfieldAimState;
+        }
+        if (springfieldMechanismState != state)
+        {
+            PlaySpringfieldMechanismState(state, 0f, true);
+        }
+    }
+
+    internal void SampleSpringfieldMechanismAction(WeaponActionType action, W870ReloadStage reloadStage, float progress)
+    {
+        int state;
+        if (action == WeaponActionType.Equip)
+        {
+            state = SpringfieldEquipState;
+        }
+        else if (reloadStage == W870ReloadStage.Start)
+        {
+            state = SpringfieldReloadStartState;
+        }
+        else if (reloadStage == W870ReloadStage.Loop)
+        {
+            state = SpringfieldReloadLoopState;
+        }
+        else if (reloadStage == W870ReloadStage.Finish)
+        {
+            state = SpringfieldReloadEndState;
+        }
+        else
+        {
+            return;
+        }
+
+        PlaySpringfieldMechanismState(state, Mathf.Clamp01(progress), true);
+    }
+
+    private void PlaySpringfieldMechanismState(int state, float progress, bool applyImmediately)
+    {
+        if (VisualModel != null && VisualModel.TryGetComponent(out Animator gunAnimator)
+            && gunAnimator.isActiveAndEnabled && gunAnimator.HasState(0, state))
+        {
+            springfieldMechanismState = state;
+            gunAnimator.Play(state, 0, progress);
+            if (applyImmediately)
+            {
+                gunAnimator.Update(0f);
+            }
+        }
     }
 
     private Transform GetNativeCaseJoint()
@@ -151,7 +267,7 @@ public partial class WeaponBase
     private void PlayChapterOneImpactBurst(RaycastHit hit)
     {
         var effect = ChapterOneEffect.HandgunImpactBurst;
-        if (data.weaponType == WeaponType.Shotgun)
+        if (data.weaponType == WeaponType.Shotgun || data.weaponType == WeaponType.RiotGun)
         {
             effect = ChapterOneEffect.ShotgunImpactBurst;
         }

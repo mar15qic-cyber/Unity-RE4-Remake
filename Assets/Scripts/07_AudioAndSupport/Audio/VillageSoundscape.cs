@@ -29,9 +29,30 @@ public sealed class VillageSoundscape : MonoBehaviour
     private float nextPoll;
     private float nextLocationTime;
     private bool combatPlaying;
+    private bool suppressCombatMusic;
+
+    internal void SetCombatMusicSuppressed(bool suppressed)
+    {
+        suppressCombatMusic = suppressed;
+        if (suppressed && combatPlaying)
+        {
+            var audio = AudioManager.Instance;
+            if (audio != null && combatMusic != null)
+            {
+                audio.StopBGMImmediately(combatMusic);
+            }
+
+            combatPlaying = false;
+        }
+    }
 
     internal void SustainCombatMusic()
     {
+        if (suppressCombatMusic)
+        {
+            return;
+        }
+
         var audio = AudioManager.Instance;
         if (audio == null || audio.IsAudioPaused || combatMusic == null)
         {
@@ -101,6 +122,17 @@ public sealed class VillageSoundscape : MonoBehaviour
             ended = true;
         }
         // 追击状态跨门窗、楼层和敌人视线中断持续生效。
+        if (suppressCombatMusic)
+        {
+            if (combatPlaying && combatMusic != null)
+            {
+                audio.StopBGMImmediately(combatMusic);
+                combatPlaying = false;
+            }
+
+            return;
+        }
+
         bool engaged = !ended && enemies != null && enemies.IsCombatUnlocked && enemies.HasEngagedEnemy();
         if (engaged)
         {

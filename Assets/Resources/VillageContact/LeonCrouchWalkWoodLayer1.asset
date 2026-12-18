@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e226853efb80a034c8e5e9bf222a1774, type: 3}
+  m_Name: LeonCrouchWalkWoodLayer1
+  m_EditorClassIdentifier: 
+  clips:
+  - clip: {fileID: 8300000, guid: 419e3218bc5e1e04f9a972dd614adbfc, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: d50668c2d4699fb478f8dc919328eb89, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: ad25c5b0c39cc60449731647590bd9a3, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: be8191a52582b6c4f9d6b5ad2e6c29d2, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 92728973bb6f759488a0fd56246903db, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 04d693bb5f4fa7244ba86e1fafe6cfc8, type: 3}
+    enabled: 1
+    weight: 1
+  - clip: {fileID: 8300000, guid: 542c0230ce52411439a837ac3554d632, type: 3}
+    enabled: 1
+    weight: 1
+  selectionMode: 0
+  baseVolume: 0.36
+  volumeRange: {x: 1, y: 1}
+  basePitch: 1
+  pitchRange: {x: 1, y: 1}
+  spatialMode: 1
+  minDistance: 1.5
+  maxDistance: 12
+  rolloffMode: 0
+  stereoNearDistance: 0
+  priority: 128
+  cooldown: 0
+  maxConcurrent: 8
+  loop: 0
+  category: 7
+  mixerGroupPath: 
+  voicePriority: 1
+  warnIfMissing: 1
+  avoidImmediateRepeat: 1
+  contactLayers: []

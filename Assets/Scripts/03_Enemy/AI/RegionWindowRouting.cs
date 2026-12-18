@@ -17,7 +17,7 @@ internal sealed class RegionWindowRouting
     private EnemyWindowTraversalPlan best;
     private VillagerController character;
     private readonly List<EnemyWindowTraversalPlan> generalPlans = new();
-    private readonly HashSet<VillagerController> countedDirectCompetitors = new HashSet<VillagerController>();
+    private readonly HashSet<Transform> countedDirectCompetitors = new HashSet<Transform>();
     public void ClearValue()
     {
         version++;
@@ -444,15 +444,21 @@ internal sealed class RegionWindowRouting
             var waiters = firstDoor.TraversalOccupancy.ReadQueue(sourceSide);
             for (int i = 0; i < waiters.Count; i++)
             {
-                VillagerController waiter = waiters[i];
-                if (waiter == self)
+                IDoorwayTraversalParticipant waiter = waiters[i];
+                if (waiter == null)
+                {
+                    continue;
+                }
+
+                Transform waiterTransform = waiter.ParticipantTransform;
+                if (waiterTransform == self.transform)
                 {
                     break;
                 }
 
-                if (waiter != null && waiter.isActiveAndEnabled && waiter.IsActive && !waiter.IsDead)
+                if (waiterTransform != null && waiterTransform.gameObject.activeInHierarchy && waiter.IsTraversalParticipantActive && !waiter.IsTraversalParticipantDead)
                 {
-                    countedDirectCompetitors.Add(waiter);
+                    countedDirectCompetitors.Add(waiterTransform);
                 }
             }
         }
@@ -498,12 +504,12 @@ internal sealed class RegionWindowRouting
 
                 if (otherRoute == null)
                 {
-                    if (!countedDirectCompetitors.Contains(other))
+                    if (!countedDirectCompetitors.Contains(other.transform))
                     {
                         float otherChokeDistance = HorizontalDistanceXZ(other.transform.position, chokePoint);
                         if (otherChokeDistance + 0.1f < selfChokeDistance)
                         {
-                            countedDirectCompetitors.Add(other);
+                            countedDirectCompetitors.Add(other.transform);
                         }
                     }
                 }

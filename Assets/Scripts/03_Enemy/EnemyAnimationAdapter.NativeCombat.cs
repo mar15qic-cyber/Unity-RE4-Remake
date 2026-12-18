@@ -37,7 +37,29 @@ public sealed partial class EnemyAnimationAdapter
     // 存活处决趴地尾段向自然起身片段交叉混合（如 SawKneel1020 至 Salvador_3500），消除单帧硬切。
     internal void BlendSurvivorContinuationRise(AnimationClip riseClip, float blendSeconds)
     {
-        if (riseClip == null)
+        BlendNativeContinuation(riseClip, blendSeconds);
+    }
+
+    internal void BlendRevivedGaitExit(AnimationClip nextClip)
+    {
+        if (!revivedGaitActive || revivedGaitTrack == null || !nativeCombatPlayable.IsValid()
+            || nativeCombatPlayable.GetAnimationClip() != revivedGaitTrack.clip)
+        {
+            return;
+        }
+        // 只混合画面，步幅与抓取事件从切换帧起归下一段动作。
+        float duration = 10f / 60f;
+        if (revivedGaitTrack.clip.name == "Revived_6141")
+        {
+            // 循环步态退出时，给跨步中的脚保留更长的过渡，动作时钟仍从零开始。
+            duration = AnimationLayerFadeConfig.PairedSurvivorContinuationBlendSeconds;
+        }
+        BlendNativeContinuation(nextClip, duration);
+    }
+
+    private void BlendNativeContinuation(AnimationClip nextClip, float blendSeconds)
+    {
+        if (nextClip == null)
         {
             return;
         }
@@ -63,7 +85,7 @@ public sealed partial class EnemyAnimationAdapter
         {
             activeContinuationBlendDuration = AnimationLayerFadeConfig.PairedSurvivorContinuationBlendSeconds;
         }
-        nativeCombatPlayable = CreateCombatPlayable(riseClip);
+        nativeCombatPlayable = CreateCombatPlayable(nextClip);
         grabMixer = AnimationMixerPlayable.Create(nativeCombatGraph, 2);
         nativeCombatGraph.Connect(grabOutgoing, 0, grabMixer, 0);
         nativeCombatGraph.Connect(nativeCombatPlayable, 0, grabMixer, 1);
@@ -170,4 +192,29 @@ public sealed partial class EnemyAnimationAdapter
             nativeCombatGraph.Destroy();
         }
     }
+
+    // 下列原生事件时间由 AnimationClipEventWindowUtility / AnimationClipEventCursor 主动读取，
+    // 此处提供静默接收方法，避免 PlayableGraph/Animator 分发时产生 has no receiver! 报错。
+    private void NativeGrabWindowBegin(AnimationEvent marker) { }
+    private void NativeGrabWindowEnd(AnimationEvent marker) { }
+    private void NativeGrabMissRelease(AnimationEvent marker) { }
+    private void NativeHitWindowBegin(AnimationEvent marker) { }
+    private void NativeHitWindowEnd(AnimationEvent marker) { }
+    private void NativeSawSeparationDrip(AnimationEvent marker) { }
+    private void NativeTrapOpportunityBegin(AnimationEvent marker) { }
+    private void NativeTrapOpportunityEnd(AnimationEvent marker) { }
+    private void NativeLegTrapRelease(AnimationEvent marker) { }
+    private void NativeRevivalComplete(AnimationEvent marker) { }
+    private void NativeRevivalAudioCue(AnimationEvent marker) { }
+    private void NativePairInputWindowOpen(AnimationEvent marker) { }
+    private void NativePairContactCommit(AnimationEvent marker) { }
+    private void NativePairManualEscapeContact(AnimationEvent marker) { }
+    private void NativePairContactFallback(AnimationEvent marker) { }
+    private void NativePairKnifeShow(AnimationEvent marker) { }
+    private void NativePairKnifeHide(AnimationEvent marker) { }
+    private void NativePairCameraSwitch(AnimationEvent marker) { }
+    private void NativePairMoveCancelOpen(AnimationEvent marker) { }
+    private void NativePairSurvivorRelease(AnimationEvent marker) { }
+    private void NativePairDownedHold(AnimationEvent marker) { }
+    private void NativePairGameOver(AnimationEvent marker) { }
 }
